@@ -1,5 +1,10 @@
 use {
-    crate::{cli::PrCommand, context::Ctx, git, ui},
+    crate::{
+        cli::PrCommand,
+        context::Ctx,
+        git::{self, RepoSlug},
+        ui,
+    },
     anyhow::{anyhow, Result},
     sigit_si_api::State,
 };
@@ -14,10 +19,12 @@ pub async fn run(ctx: &Ctx, command: PrCommand) -> Result<()> {
         PrCommand::Create {
             title,
             head,
+            head_repo,
             base,
             body,
             repo,
-        } => create(ctx, title, head, base, body, repo).await,
+        } => create(ctx, title, head, head_repo, base, body, repo).await,
+        PrCommand::Checks { number, repo } => checks(ctx, number, repo).await,
         PrCommand::Comment { number, body, repo } => comment(ctx, number, body, repo).await,
     }
 }
@@ -60,11 +67,18 @@ async fn create(
     ctx: &Ctx,
     title: String,
     head: Option<String>,
+    head_repo: Option<String>,
     base: String,
     body: Option<String>,
     repo: Option<String>,
 ) -> Result<()> {
     let slug = ctx.resolve_repo(repo)?;
+    let head_repo = match head_repo {
+        Some(input) => Some(RepoSlug::parse(&input)?.to_string()),
+        // A branch taken from this checkout lives in this checkout's repo.
+        None if head.is_none() => checkout_repo(ctx).filter(|r| differs(r, &slug)),
+        None => None,
+    };
     let head = match head {
         Some(head) => head,
         None => git::current_branch(&std::env::current_dir()?)
@@ -73,13 +87,44 @@ async fn create(
 
     let created = ctx
         .client
-        .create_pull(&slug.to_string(), &title, &head, &base, body.as_deref())
+        .create_pull(
+            &slug.to_string(),
+            &title,
+            &head,
+            &base,
+            body.as_deref(),
+            head_repo.as_deref(),
+        )
         .await?;
 
     ui::emit(ctx.json, &created, |created| {
         ui::success(format!("Opened pull request #{}.", created.number));
         println!("  {}", created.url);
     })
+}
+
+/// The sigit.si repository the current directory is a checkout of, if any.
+pub(crate) fn checkout_repo(ctx: &Ctx) -> Option<String> {
+    ctx.resolve_repo(None).ok().map(|slug| slug.to_string())
+}
+
+/// Whether `checkout` names another repository than `target`. Owner and
+/// repository names are case-insensitive on sigit.si.
+pub(crate) fn differs(checkout: &str, target: &RepoSlug) -> bool {
+    !checkout.eq_ignore_ascii_case(&target.to_string())
+}
+
+async fn checks(ctx: &Ctx, number: i64, repo: Option<String>) -> Result<()> {
+    let slug = ctx.resolve_repo(repo)?;
+    let pr = ctx.client.pull(&slug.to_string(), number).await?;
+    let sha = pr
+        .head_sha
+        .ok_or_else(|| anyhow!("Pull request #{number} has no head commit to check."))?;
+    let combined = ctx
+        .client
+        .combined_status(&slug.owner, &slug.name, &sha)
+        .await?;
+    ui::emit(ctx.json, &combined, ui::render::combined_status)
 }
 
 async fn comment(ctx: &Ctx, number: i64, body: String, repo: Option<String>) -> Result<()> {
@@ -103,5 +148,17 @@ fn parse_state(input: &str) -> Result<State> {
         other => Err(anyhow!(
             "Unknown state {other:?}. Expected one of: open, closed, merged, all."
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fork_checkout_differs_from_the_target_whatever_the_case() {
+        let target = RepoSlug::parse("acme/demo").unwrap();
+        assert!(differs("me/demo", &target));
+        assert!(!differs("Acme/Demo", &target));
     }
 }

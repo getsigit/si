@@ -200,7 +200,7 @@ pub enum PrCommand {
         #[arg(long, default_value = "open")]
         state: String,
     },
-    /// Show a pull request's details, comments, and diff.
+    /// Show a pull request's details, reviews, comments, and diff.
     View { number: i64, repo: Option<String> },
     /// Print a pull request's unified diff.
     Diff { number: i64, repo: Option<String> },
@@ -210,12 +210,18 @@ pub enum PrCommand {
         title: String,
         #[arg(long)]
         head: Option<String>,
+        /// The fork holding the head branch, as OWNER/NAME. Defaults to this
+        /// checkout's repository when --head is left out and it differs.
+        #[arg(long)]
+        head_repo: Option<String>,
         #[arg(long, default_value = "main")]
         base: String,
         #[arg(long)]
         body: Option<String>,
         repo: Option<String>,
     },
+    /// Show the commit statuses on a pull request's head.
+    Checks { number: i64, repo: Option<String> },
     /// Comment on a pull request.
     Comment {
         number: i64,

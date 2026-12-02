@@ -6,8 +6,8 @@ use {
     console::style,
     sigit_si_api::models::{
         AgentRun, Billing, CloudSession, CodeHit, CombinedStatus, Comment, Hook, Issue,
-        IssueSummary, Model, PullRequest, PullRequestSummary, Repository, RepositorySummary, Site,
-        User,
+        IssueSummary, Model, PullRequest, PullRequestSummary, Repository, RepositorySummary,
+        Review, Site, User,
     },
     tabled::{builder::Builder, settings::Style},
 };
@@ -177,6 +177,7 @@ pub fn pull_detail(pr: &PullRequest) {
         println!();
     }
 
+    reviews(&pr.reviews);
     comments(&pr.comments);
 
     if let Some(note) = &pr.diff_note {
@@ -194,6 +195,26 @@ pub fn pull_detail(pr: &PullRequest) {
     }
     println!("  {}", dim(&pr.url));
     println!();
+}
+
+fn reviews(reviews: &[Review]) {
+    for review in reviews {
+        println!(
+            "  {} {} · {}",
+            highlight(&review.author),
+            review.state.replace('_', " "),
+            dim(&relative_time(review.submitted_at)),
+        );
+        if !review.body.trim().is_empty() {
+            println!("{}", review.body);
+        }
+        for comment in &review.comments {
+            let line = comment.line.map(|l| format!(":{l}")).unwrap_or_default();
+            println!("  {}", dim(&format!("{}{line}", comment.path)));
+            println!("{}", comment.body);
+        }
+        println!();
+    }
 }
 
 /// Count `diff --git` headers, which is one per changed file.

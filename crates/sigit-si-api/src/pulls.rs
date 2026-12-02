@@ -17,7 +17,7 @@ impl Client {
         self.call_tool_as("list_pull_requests", args).await
     }
 
-    /// One pull request with its comments and unified diff. The server
+    /// One pull request with its comments, reviews and unified diff. The server
     /// truncates diffs past 100 kB and flags it on the result.
     pub async fn pull(&self, repo: &str, number: i64) -> Result<PullRequest> {
         self.call_tool_as(
@@ -27,7 +27,8 @@ impl Client {
         .await
     }
 
-    /// Open a pull request from `head` into `base`.
+    /// Open a pull request from `head` into `base`. `head_repo` names the fork
+    /// that holds `head`, when it isn't `repo` itself.
     pub async fn create_pull(
         &self,
         repo: &str,
@@ -35,6 +36,7 @@ impl Client {
         head: &str,
         base: &str,
         body: Option<&str>,
+        head_repo: Option<&str>,
     ) -> Result<CreatedRef> {
         let mut args = json!({
             "repo": repo,
@@ -44,6 +46,9 @@ impl Client {
         });
         if let Some(body) = body {
             args["body"] = body.into();
+        }
+        if let Some(head_repo) = head_repo {
+            args["head_repo"] = head_repo.into();
         }
         self.call_tool_as("create_pull_request", args).await
     }

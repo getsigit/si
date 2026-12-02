@@ -415,6 +415,9 @@ struct CreatePullArgs {
     /// running in.
     #[serde(default)]
     repo: Option<String>,
+    /// The fork holding the head branch, as OWNER/NAME, when it isn't `repo`.
+    #[serde(default)]
+    head_repo: Option<String>,
 }
 
 #[tool_router(router = pr_router)]
@@ -460,6 +463,7 @@ impl SiMcpServer {
             base,
             body,
             repo,
+            head_repo,
         }): Parameters<CreatePullArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let repo = self.repo(repo)?;
@@ -479,7 +483,14 @@ impl SiMcpServer {
 
         let created = self
             .client()?
-            .create_pull(&repo, &title, &head, &base, body.as_deref())
+            .create_pull(
+                &repo,
+                &title,
+                &head,
+                &base,
+                body.as_deref(),
+                head_repo.as_deref(),
+            )
             .await
             .map_err(to_error_data)?;
         json_result(&created)
