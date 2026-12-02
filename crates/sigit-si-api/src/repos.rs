@@ -32,6 +32,17 @@ pub struct NewFork {
     pub name: Option<String>,
 }
 
+impl NewFork {
+    /// Blank values count as absent, as they do for [`NewRepository`].
+    pub fn new(owner: Option<String>, name: Option<String>) -> Self {
+        let present = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
+        Self {
+            owner: present(owner),
+            name: present(name),
+        }
+    }
+}
+
 impl NewRepository {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
@@ -130,6 +141,12 @@ mod tests {
         let json = serde_json::to_value(&org).unwrap();
         assert_eq!(json["owner"], "acme");
         assert_eq!(json["readme"], true);
+    }
+
+    #[test]
+    fn a_blank_fork_owner_or_name_is_left_out() {
+        let fork = NewFork::new(Some("  ".into()), Some(String::new()));
+        assert_eq!(serde_json::to_value(&fork).unwrap(), serde_json::json!({}));
     }
 
     #[test]

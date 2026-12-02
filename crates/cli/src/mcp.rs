@@ -261,7 +261,7 @@ impl SiMcpServer {
             RepoSlug::parse(&repo).map_err(|e| ErrorData::invalid_request(e.to_string(), None))?;
         let fork = self
             .client()?
-            .fork_repo(&slug.owner, &slug.name, &NewFork { owner: org, name })
+            .fork_repo(&slug.owner, &slug.name, &NewFork::new(org, name))
             .await
             .map_err(to_error_data)?;
         json_result(&fork)

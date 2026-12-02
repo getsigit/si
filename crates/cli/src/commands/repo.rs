@@ -47,7 +47,7 @@ pub async fn run(ctx: &Ctx, command: RepoCommand) -> Result<()> {
             org,
             name,
             clone,
-        } => fork(ctx, &repo, NewFork { owner: org, name }, clone).await,
+        } => fork(ctx, &repo, NewFork::new(org, name), clone).await,
         RepoCommand::Browse { repo } => browse(ctx, repo).await,
         RepoCommand::Clone { .. } => unreachable!("handled before the token check"),
     }
