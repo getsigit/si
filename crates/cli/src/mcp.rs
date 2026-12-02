@@ -42,7 +42,7 @@ use {
     },
     schemars::JsonSchema,
     serde::Deserialize,
-    sigit_si_api::{Client, NewRepository, State},
+    sigit_si_api::{Client, NewFork, NewRepository, State},
 };
 
 /// The tool groups `--toolsets` selects from.
@@ -163,6 +163,24 @@ struct CreateRepositoryArgs {
     /// Optional one-line description.
     #[serde(default)]
     description: Option<String>,
+    /// Organization to create it under. Defaults to your account.
+    #[serde(default)]
+    org: Option<String>,
+    /// Start it with a README commit.
+    #[serde(default)]
+    readme: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ForkRepositoryArgs {
+    /// Repository to fork, as OWNER/NAME.
+    repo: String,
+    /// Organization to fork into. Defaults to your account.
+    #[serde(default)]
+    org: Option<String>,
+    /// Name for the fork. Defaults to the source's name.
+    #[serde(default)]
+    name: Option<String>,
 }
 
 #[tool_router(router = repo_router)]
@@ -208,7 +226,7 @@ impl SiMcpServer {
         }))
     }
 
-    /// Create a new, empty repository to push to.
+    /// Create a repository under your account or an organization.
     #[tool]
     async fn create_repository(
         &self,
@@ -216,9 +234,13 @@ impl SiMcpServer {
             name,
             private,
             description,
+            org,
+            readme,
         }): Parameters<CreateRepositoryArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let new_repo = NewRepository::new(name)
+            .owner(org)
+            .readme(readme)
             .private(private)
             .description(description);
         let repo = self
@@ -227,6 +249,22 @@ impl SiMcpServer {
             .await
             .map_err(to_error_data)?;
         json_result(&repo)
+    }
+
+    /// Fork a repository into your account or an organization.
+    #[tool]
+    async fn fork_repository(
+        &self,
+        Parameters(ForkRepositoryArgs { repo, org, name }): Parameters<ForkRepositoryArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let slug =
+            RepoSlug::parse(&repo).map_err(|e| ErrorData::invalid_request(e.to_string(), None))?;
+        let fork = self
+            .client()?
+            .fork_repo(&slug.owner, &slug.name, &NewFork::new(org, name))
+            .await
+            .map_err(to_error_data)?;
+        json_result(&fork)
     }
 }
 
@@ -377,6 +415,9 @@ struct CreatePullArgs {
     /// running in.
     #[serde(default)]
     repo: Option<String>,
+    /// The fork holding the head branch, as OWNER/NAME, when it isn't `repo`.
+    #[serde(default)]
+    head_repo: Option<String>,
 }
 
 #[tool_router(router = pr_router)]
@@ -422,6 +463,7 @@ impl SiMcpServer {
             base,
             body,
             repo,
+            head_repo,
         }): Parameters<CreatePullArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let repo = self.repo(repo)?;
@@ -441,7 +483,14 @@ impl SiMcpServer {
 
         let created = self
             .client()?
-            .create_pull(&repo, &title, &head, &base, body.as_deref())
+            .create_pull(
+                &repo,
+                &title,
+                &head,
+                &base,
+                body.as_deref(),
+                head_repo.as_deref(),
+            )
             .await
             .map_err(to_error_data)?;
         json_result(&created)
@@ -885,6 +934,7 @@ mod tests {
             "create_pull_request",
             "add_issue_comment",
             "create_repository",
+            "fork_repository",
             "create_hook",
             "delete_hook",
             "create_session",

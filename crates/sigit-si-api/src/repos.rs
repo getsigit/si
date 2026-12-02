@@ -13,6 +13,34 @@ pub struct NewRepository {
     pub is_private: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// An organization to create it under; the signed-in user when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// Seed a first commit with a README instead of an empty repository.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub readme: bool,
+}
+
+/// Fields accepted by `POST /api/v1/repos/:owner/:repo/forks`.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct NewFork {
+    /// An organization to fork into; the signed-in user when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// The fork's name; the source's when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl NewFork {
+    /// Blank values count as absent, as they do for [`NewRepository`].
+    pub fn new(owner: Option<String>, name: Option<String>) -> Self {
+        let present = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
+        Self {
+            owner: present(owner),
+            name: present(name),
+        }
+    }
 }
 
 impl NewRepository {
@@ -21,7 +49,19 @@ impl NewRepository {
             name: name.into(),
             is_private: false,
             description: None,
+            owner: None,
+            readme: false,
         }
+    }
+
+    pub fn owner(mut self, owner: Option<String>) -> Self {
+        self.owner = owner.filter(|o| !o.trim().is_empty());
+        self
+    }
+
+    pub fn readme(mut self, readme: bool) -> Self {
+        self.readme = readme;
+        self
     }
 
     pub fn private(mut self, private: bool) -> Self {
@@ -41,9 +81,15 @@ impl Client {
         self.get("repos").await
     }
 
-    /// `POST /api/v1/repos` — creates an empty bare repo to push to.
+    /// `POST /api/v1/repos` — creates a repository, empty unless `readme`.
     pub async fn create_repo(&self, repo: &NewRepository) -> Result<Repository> {
         self.post("repos", repo).await
+    }
+
+    /// `POST /api/v1/repos/:owner/:repo/forks`
+    pub async fn fork_repo(&self, owner: &str, repo: &str, fork: &NewFork) -> Result<Repository> {
+        self.post(&format!("repos/{owner}/{repo}/forks"), fork)
+            .await
     }
 
     /// `GET /api/v1/repos/:owner/:repo/hooks`
@@ -82,6 +128,26 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owner_and_readme_are_sent_only_when_asked_for() {
+        let plain = serde_json::to_value(NewRepository::new("demo")).unwrap();
+        assert!(plain.get("owner").is_none());
+        assert!(plain.get("readme").is_none());
+
+        let org = NewRepository::new("demo")
+            .owner(Some("acme".into()))
+            .readme(true);
+        let json = serde_json::to_value(&org).unwrap();
+        assert_eq!(json["owner"], "acme");
+        assert_eq!(json["readme"], true);
+    }
+
+    #[test]
+    fn a_blank_fork_owner_or_name_is_left_out() {
+        let fork = NewFork::new(Some("  ".into()), Some(String::new()));
+        assert_eq!(serde_json::to_value(&fork).unwrap(), serde_json::json!({}));
+    }
 
     #[test]
     fn a_blank_description_is_omitted_rather_than_sent_as_empty() {
