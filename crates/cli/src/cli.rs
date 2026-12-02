@@ -146,9 +146,15 @@ pub enum RepoCommand {
         /// OWNER/NAME. Defaults to the repo in the current directory.
         repo: Option<String>,
     },
-    /// Create a new (empty) repository to push to.
+    /// Create a repository, empty unless --readme.
     Create {
         name: String,
+        /// Create it under this organization instead of your account.
+        #[arg(long)]
+        org: Option<String>,
+        /// Start it with a README commit.
+        #[arg(long)]
+        readme: bool,
         #[arg(long)]
         private: bool,
         #[arg(long)]
@@ -156,6 +162,20 @@ pub enum RepoCommand {
         /// Skip the confirmation prompt.
         #[arg(short, long)]
         yes: bool,
+    },
+    /// Fork a repository into your account or an organization.
+    Fork {
+        /// OWNER/NAME to fork.
+        repo: String,
+        /// Fork into this organization instead of your account.
+        #[arg(long)]
+        org: Option<String>,
+        /// Give the fork a different name.
+        #[arg(long)]
+        name: Option<String>,
+        /// Clone the fork once it exists.
+        #[arg(long)]
+        clone: bool,
     },
     /// Open a repository in your browser.
     Browse { repo: Option<String> },

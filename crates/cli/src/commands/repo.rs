@@ -7,7 +7,7 @@ use {
         ui::{self, prompt},
     },
     anyhow::{Context, Result},
-    sigit_si_api::NewRepository,
+    sigit_si_api::{NewFork, NewRepository},
 };
 
 pub async fn run(ctx: &Ctx, command: RepoCommand) -> Result<()> {
@@ -29,10 +29,25 @@ pub async fn run(ctx: &Ctx, command: RepoCommand) -> Result<()> {
         RepoCommand::View { repo } => view(ctx, repo).await,
         RepoCommand::Create {
             name,
+            org,
+            readme,
             private,
             description,
             yes,
-        } => create(ctx, name, private, description, yes).await,
+        } => {
+            let new_repo = NewRepository::new(&name)
+                .owner(org)
+                .readme(readme)
+                .private(private)
+                .description(description);
+            create(ctx, new_repo, yes).await
+        }
+        RepoCommand::Fork {
+            repo,
+            org,
+            name,
+            clone,
+        } => fork(ctx, &repo, NewFork { owner: org, name }, clone).await,
         RepoCommand::Browse { repo } => browse(ctx, repo).await,
         RepoCommand::Clone { .. } => unreachable!("handled before the token check"),
     }
@@ -85,19 +100,21 @@ async fn view(ctx: &Ctx, repo: Option<String>) -> Result<()> {
     })
 }
 
-async fn create(
-    ctx: &Ctx,
-    name: String,
-    private: bool,
-    description: Option<String>,
-    yes: bool,
-) -> Result<()> {
+async fn create(ctx: &Ctx, new_repo: NewRepository, yes: bool) -> Result<()> {
     if !yes {
+        let target = match &new_repo.owner {
+            Some(owner) => format!("{owner}/{}", new_repo.name),
+            None => new_repo.name.clone(),
+        };
         let confirmed = prompt::confirm(
             &format!(
                 "Create {} repository {}?",
-                if private { "private" } else { "public" },
-                ui::highlight(&name)
+                if new_repo.is_private {
+                    "private"
+                } else {
+                    "public"
+                },
+                ui::highlight(&target)
             ),
             true,
         )?;
@@ -107,15 +124,33 @@ async fn create(
         }
     }
 
-    let new_repo = NewRepository::new(&name)
-        .private(private)
-        .description(description);
     let repo = ctx.client.create_repo(&new_repo).await?;
 
     ui::emit(ctx.json, &repo, |repo| {
         ui::success(format!("Created {}.", ui::highlight(&repo.full_name)));
         println!("  {}", repo.clone_url);
     })
+}
+
+async fn fork(ctx: &Ctx, source: &str, new_fork: NewFork, then_clone: bool) -> Result<()> {
+    let slug = RepoSlug::parse(source)?;
+    let repo = ctx
+        .client
+        .fork_repo(&slug.owner, &slug.name, &new_fork)
+        .await?;
+
+    ui::emit(ctx.json, &repo, |repo| {
+        ui::success(format!(
+            "Forked {slug} to {}.",
+            ui::highlight(&repo.full_name)
+        ));
+        println!("  {}", repo.clone_url);
+    })?;
+
+    if then_clone {
+        clone(ctx, &repo.full_name, None, &[])?;
+    }
+    Ok(())
 }
 
 async fn browse(ctx: &Ctx, repo: Option<String>) -> Result<()> {

@@ -71,6 +71,6 @@ pub use {
     client::Client,
     error::{ApiError, Result},
     issues::State,
-    repos::NewRepository,
+    repos::{NewFork, NewRepository},
     statuses::NewStatus,
 };
