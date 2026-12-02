@@ -29,6 +29,8 @@ si auth login                     # sign in with your sigit.si account
 si repo list                      # your repositories
 si repo create my-project --private
 si repo clone seto/my-project      # clone with your sign-in, no token in the URL
+si repo fork acme/app --clone     # fork, then clone the fork
+si repo create demo --org acme --readme
 si auth setup-git                  # or let plain `git clone` use it too
 
 # Inside a repo checkout, si infers OWNER/NAME from the sigit.si git remote —
@@ -36,6 +38,8 @@ si auth setup-git                  # or let plain `git clone` use it too
 si pr list
 si pr view 42
 si pr create --title "Fix the thing" --base main
+si pr create --title "From my fork" acme/app   # in a fork checkout
+si pr checks 42                   # commit statuses on its head
 
 si issue list --state open
 si issue create --title "Bug: ..." --body "Steps to reproduce..."

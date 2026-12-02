@@ -146,9 +146,15 @@ pub enum RepoCommand {
         /// OWNER/NAME. Defaults to the repo in the current directory.
         repo: Option<String>,
     },
-    /// Create a new (empty) repository to push to.
+    /// Create a repository, empty unless --readme.
     Create {
         name: String,
+        /// Create it under this organization instead of your account.
+        #[arg(long)]
+        org: Option<String>,
+        /// Start it with a README commit.
+        #[arg(long)]
+        readme: bool,
         #[arg(long)]
         private: bool,
         #[arg(long)]
@@ -156,6 +162,20 @@ pub enum RepoCommand {
         /// Skip the confirmation prompt.
         #[arg(short, long)]
         yes: bool,
+    },
+    /// Fork a repository into your account or an organization.
+    Fork {
+        /// OWNER/NAME to fork.
+        repo: String,
+        /// Fork into this organization instead of your account.
+        #[arg(long)]
+        org: Option<String>,
+        /// Give the fork a different name.
+        #[arg(long)]
+        name: Option<String>,
+        /// Clone the fork once it exists.
+        #[arg(long)]
+        clone: bool,
     },
     /// Open a repository in your browser.
     Browse { repo: Option<String> },
@@ -180,7 +200,7 @@ pub enum PrCommand {
         #[arg(long, default_value = "open")]
         state: String,
     },
-    /// Show a pull request's details, comments, and diff.
+    /// Show a pull request's details, reviews, comments, and diff.
     View { number: i64, repo: Option<String> },
     /// Print a pull request's unified diff.
     Diff { number: i64, repo: Option<String> },
@@ -190,12 +210,18 @@ pub enum PrCommand {
         title: String,
         #[arg(long)]
         head: Option<String>,
+        /// The fork holding the head branch, as OWNER/NAME. Defaults to this
+        /// checkout's repository when --head is left out and it differs.
+        #[arg(long)]
+        head_repo: Option<String>,
         #[arg(long, default_value = "main")]
         base: String,
         #[arg(long)]
         body: Option<String>,
         repo: Option<String>,
     },
+    /// Show the commit statuses on a pull request's head.
+    Checks { number: i64, repo: Option<String> },
     /// Comment on a pull request.
     Comment {
         number: i64,

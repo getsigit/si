@@ -304,8 +304,16 @@ pub struct PullRequest {
     pub base: String,
     pub body: Option<String>,
     pub url: String,
+    /// The commit the pull request is at, and the repository its branch is in.
+    #[serde(default)]
+    pub head_sha: Option<String>,
+    #[serde(default)]
+    pub head_repo: Option<String>,
     #[serde(default)]
     pub comments: Vec<Comment>,
+    /// Submitted reviews, oldest first.
+    #[serde(default)]
+    pub reviews: Vec<Review>,
     /// `None` when a branch no longer exists; see `diff_note`.
     #[serde(default)]
     pub diff: Option<String>,
@@ -313,6 +321,28 @@ pub struct PullRequest {
     pub diff_truncated: bool,
     #[serde(default)]
     pub diff_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Review {
+    pub author: String,
+    /// `commented`, `approved` or `changes_requested`.
+    pub state: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub commit_sha: Option<String>,
+    pub submitted_at: DateTime<Utc>,
+    #[serde(default)]
+    pub comments: Vec<ReviewComment>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ReviewComment {
+    pub path: String,
+    #[serde(default)]
+    pub line: Option<i64>,
+    pub body: String,
 }
 
 /// What `create_issue` / `create_pull_request` hand back.
@@ -326,6 +356,23 @@ pub struct CreatedRef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pull_request_reads_with_and_without_reviews() {
+        let base = r#""number":1,"title":"t","state":"open","author":"a","head":"h",
+                      "base":"main","body":null,"url":"u""#;
+        let old: PullRequest = serde_json::from_str(&format!("{{{base}}}")).unwrap();
+        assert!(old.reviews.is_empty() && old.head_sha.is_none());
+
+        let new: PullRequest = serde_json::from_str(&format!(
+            r#"{{{base},"head_sha":"abc","head_repo":"a/b","reviews":[
+                {{"author":"bot","state":"commented","body":"one","commit_sha":"abc",
+                  "submitted_at":"2026-12-02T10:00:00Z",
+                  "comments":[{{"path":"a.rs","line":3,"body":"off by one"}}]}}]}}"#
+        ))
+        .unwrap();
+        assert_eq!(new.reviews[0].comments[0].line, Some(3));
+    }
 
     #[test]
     fn account_status_reads_the_bare_not_found_string() {
