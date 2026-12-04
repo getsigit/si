@@ -38,6 +38,7 @@ si auth setup-git                  # or let plain `git clone` use it too
 si pr list
 si pr view 42
 si pr create --title "Fix the thing" --base main
+si pr create --title "Next step" --stack-on 42   # stacked on #42
 si pr create --title "From my fork" acme/app   # in a fork checkout
 si pr checks 42                   # commit statuses on its head
 

@@ -292,6 +292,11 @@ pub struct PullRequestSummary {
     pub head: String,
     pub base: String,
     pub url: String,
+    /// The stack this belongs to, and the pull request directly below it.
+    #[serde(default)]
+    pub stack_id: Option<i64>,
+    #[serde(default)]
+    pub base_pull_request: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -321,6 +326,11 @@ pub struct PullRequest {
     pub diff_truncated: bool,
     #[serde(default)]
     pub diff_note: Option<String>,
+    /// The stack this belongs to, and the pull request directly below it.
+    #[serde(default)]
+    pub stack_id: Option<i64>,
+    #[serde(default)]
+    pub base_pull_request: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -351,6 +361,11 @@ pub struct CreatedRef {
     pub number: i64,
     pub state: String,
     pub url: String,
+    /// The stack this belongs to, and the pull request directly below it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_pull_request: Option<i64>,
 }
 
 #[cfg(test)]
@@ -372,6 +387,19 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(new.reviews[0].comments[0].line, Some(3));
+    }
+
+    #[test]
+    fn a_created_ref_reads_with_and_without_a_stack() {
+        let plain: CreatedRef =
+            serde_json::from_str(r#"{"number":1,"state":"open","url":"u"}"#).unwrap();
+        assert!(plain.stack_id.is_none() && plain.base_pull_request.is_none());
+
+        let stacked: CreatedRef = serde_json::from_str(
+            r#"{"number":5,"state":"open","url":"u","stack_id":2,"base_pull_request":4}"#,
+        )
+        .unwrap();
+        assert_eq!(stacked.base_pull_request, Some(4));
     }
 
     #[test]
