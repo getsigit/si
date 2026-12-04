@@ -7,8 +7,27 @@ use {
         issues::State,
         models::{CreatedRef, PullRequest, PullRequestSummary},
     },
-    serde_json::json,
+    serde_json::{json, Value},
 };
+
+/// What a new pull request targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullBase<'a> {
+    /// A branch to merge into.
+    Branch(&'a str),
+    /// An open pull request to stack on. The server uses its head branch as
+    /// the base and puts both in one stack.
+    PullRequest(i64),
+}
+
+impl PullBase<'_> {
+    fn insert(self, args: &mut Value) {
+        match self {
+            Self::Branch(branch) => args["base"] = branch.into(),
+            Self::PullRequest(number) => args["base_pull_request"] = number.into(),
+        }
+    }
+}
 
 impl Client {
     /// Pull requests in `owner/repo`.
@@ -34,7 +53,7 @@ impl Client {
         repo: &str,
         title: &str,
         head: &str,
-        base: &str,
+        base: PullBase<'_>,
         body: Option<&str>,
         head_repo: Option<&str>,
     ) -> Result<CreatedRef> {
@@ -42,8 +61,8 @@ impl Client {
             "repo": repo,
             "title": title,
             "head": head,
-            "base": base,
         });
+        base.insert(&mut args);
         if let Some(body) = body {
             args["body"] = body.into();
         }
@@ -51,5 +70,21 @@ impl Client {
             args["head_repo"] = head_repo.into();
         }
         self.call_tool_as("create_pull_request", args).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stacked_pull_request_sends_no_base_branch() {
+        let mut branch = json!({});
+        PullBase::Branch("main").insert(&mut branch);
+        assert_eq!(branch, json!({ "base": "main" }));
+
+        let mut stacked = json!({});
+        PullBase::PullRequest(4).insert(&mut stacked);
+        assert_eq!(stacked, json!({ "base_pull_request": 4 }));
     }
 }

@@ -6,7 +6,7 @@ use {
         ui,
     },
     anyhow::{anyhow, Result},
-    sigit_si_api::State,
+    sigit_si_api::{PullBase, State},
 };
 
 pub async fn run(ctx: &Ctx, command: PrCommand) -> Result<()> {
@@ -21,9 +21,10 @@ pub async fn run(ctx: &Ctx, command: PrCommand) -> Result<()> {
             head,
             head_repo,
             base,
+            stack_on,
             body,
             repo,
-        } => create(ctx, title, head, head_repo, base, body, repo).await,
+        } => create(ctx, title, head, head_repo, base, stack_on, body, repo).await,
         PrCommand::Checks { number, repo } => checks(ctx, number, repo).await,
         PrCommand::Comment { number, body, repo } => comment(ctx, number, body, repo).await,
     }
@@ -63,12 +64,14 @@ async fn diff(ctx: &Ctx, number: i64, repo: Option<String>) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create(
     ctx: &Ctx,
     title: String,
     head: Option<String>,
     head_repo: Option<String>,
-    base: String,
+    base: Option<String>,
+    stack_on: Option<i64>,
     body: Option<String>,
     repo: Option<String>,
 ) -> Result<()> {
@@ -85,20 +88,42 @@ async fn create(
             .ok_or_else(|| anyhow!("Could not determine the current branch. Pass --head."))?,
     };
 
+    let base = base.unwrap_or_else(|| "main".to_string());
+    let target = match stack_on {
+        Some(number) => PullBase::PullRequest(number),
+        None => {
+            // A hint only, so a failed lookup must not stop the pull request.
+            // Nothing is stacked unasked: a stack can't be undone.
+            if let Ok(open) = ctx.client.pulls(&slug.to_string(), State::Open).await {
+                if let Some(below) = open.iter().find(|pr| pr.head == base) {
+                    ui::note(format!(
+                        "{base} is the head of #{n}. Pass --stack-on {n} to stack on it.",
+                        n = below.number
+                    ));
+                }
+            }
+            PullBase::Branch(&base)
+        }
+    };
+
     let created = ctx
         .client
         .create_pull(
             &slug.to_string(),
             &title,
             &head,
-            &base,
+            target,
             body.as_deref(),
             head_repo.as_deref(),
         )
         .await?;
 
     ui::emit(ctx.json, &created, |created| {
-        ui::success(format!("Opened pull request #{}.", created.number));
+        let stacked = created
+            .base_pull_request
+            .map(|n| format!(", stacked on #{n}"))
+            .unwrap_or_default();
+        ui::success(format!("Opened pull request #{}{stacked}.", created.number));
         println!("  {}", created.url);
     })
 }

@@ -147,7 +147,12 @@ pub fn pulls(pulls: &[PullRequestSummary]) {
                 format!("#{}", pr.number),
                 truncate(&pr.title, 52),
                 state_badge(&pr.state),
-                format!("{} → {}", pr.head, pr.base),
+                format!(
+                    "{} → {}{}",
+                    pr.head,
+                    pr.base,
+                    stacked_on(pr.base_pull_request)
+                ),
             ]
         })
         .collect();
@@ -159,16 +164,23 @@ pub fn pulls(pulls: &[PullRequestSummary]) {
     );
 }
 
+fn stacked_on(below: Option<i64>) -> String {
+    below
+        .map(|number| format!(" (stacked on #{number})"))
+        .unwrap_or_default()
+}
+
 pub fn pull_detail(pr: &PullRequest) {
     println!();
     println!("  {}", bold(&pr.title));
     println!(
-        "  {} · {} · {} wants to merge {} into {}",
+        "  {} · {} · {} wants to merge {} into {}{}",
         dim(&format!("#{}", pr.number)),
         state_badge(&pr.state),
         pr.author,
         highlight(&pr.head),
         highlight(&pr.base),
+        dim(&stacked_on(pr.base_pull_request)),
     );
     println!();
 
