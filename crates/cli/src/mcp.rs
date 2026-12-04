@@ -491,8 +491,14 @@ impl SiMcpServer {
                 None,
             ));
         }
-        let base = base.unwrap_or_else(|| "main".to_string());
-        let target = base_pull_request.map_or(PullBase::Branch(&base), PullBase::PullRequest);
+        let branch;
+        let target = match base_pull_request {
+            Some(number) => PullBase::PullRequest(number),
+            None => {
+                branch = base.unwrap_or_else(|| "main".to_string());
+                PullBase::Branch(&branch)
+            }
+        };
 
         let created = self
             .client()?

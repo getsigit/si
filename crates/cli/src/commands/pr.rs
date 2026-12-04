@@ -88,21 +88,22 @@ async fn create(
             .ok_or_else(|| anyhow!("Could not determine the current branch. Pass --head."))?,
     };
 
-    let base = base.unwrap_or_else(|| "main".to_string());
+    let branch;
     let target = match stack_on {
         Some(number) => PullBase::PullRequest(number),
         None => {
+            branch = base.unwrap_or_else(|| "main".to_string());
             // A hint only, so a failed lookup must not stop the pull request.
             // Nothing is stacked unasked: a stack can't be undone.
             if let Ok(open) = ctx.client.pulls(&slug.to_string(), State::Open).await {
-                if let Some(below) = open.iter().find(|pr| pr.head == base) {
+                if let Some(below) = open.iter().find(|pr| pr.head == branch) {
                     ui::note(format!(
-                        "{base} is the head of #{n}. Pass --stack-on {n} to stack on it.",
+                        "{branch} is the head of #{n}. Pass --stack-on {n} to stack on it.",
                         n = below.number
                     ));
                 }
             }
-            PullBase::Branch(&base)
+            PullBase::Branch(&branch)
         }
     };
 
