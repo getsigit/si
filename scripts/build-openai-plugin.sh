@@ -18,6 +18,9 @@ jq empty "$src/plugin.json" "$src/mcp.json" || fail "invalid JSON"
 jq -e '.mcpServers[] | has("headers") or has("env") or has("command")' "$src/mcp.json" >/dev/null &&
   fail "mcp.json must not carry headers, env or a local command"
 
+jq -e '.mcpServers[].extensions["com.openai"].auth | select(.type == "oauth") | .authorizationUrl and .tokenUrl and .registrationUrl' "$src/mcp.json" >/dev/null ||
+  fail "mcp.json OAuth needs authorizationUrl, tokenUrl and registrationUrl"
+
 if grep -rEiq 'client_secret|password|api[_-]?key|bearer |BEGIN [A-Z ]*PRIVATE KEY' "$src"/*.json; then
   fail "package files look like they contain a secret or credentials"
 fi
