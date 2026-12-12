@@ -1,0 +1,90 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sigitsi",
+  "version": "1.5.0",
+  "description": "Work with your siGit Si repositories from ChatGPT and Codex: browse and search code, read and open issues and pull requests, comment, and search the web. Signs in with your siGit Si account.",
+  "author": {
+    "name": "siGit Si",
+    "url": "https://sigit.si"
+  },
+  "homepage": "https://sigit.si",
+  "repository": "https://github.com/getsigit/si",
+  "license": "Apache-2.0",
+  "keywords": ["git", "git hosting", "code search", "pull requests", "issues", "sigit"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "siGit Si",
+        "shortDescription": "Repos, issues, pull requests",
+        "longDescription": "Connect ChatGPT or Codex to your account on siGit Si, Git hosting for code and open-weights models. Read and search the repositories you can see, read issues and pull requests, open issues and pull requests, and comment on them, all from the conversation. You sign in through the browser and approve access before anything is shared.",
+        "developerName": "siGit Si",
+        "category": "Developer Tools",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://sigit.si",
+        "supportURL": "https://sigit.si/contact",
+        "privacyPolicyURL": "https://sigit.si/privacy",
+        "termsOfServiceURL": "https://sigit.si/terms",
+        "defaultPrompt": [
+          "List my siGit Si repositories that mention webhooks",
+          "Summarize the open pull requests on my repo",
+          "Open an issue saying the login page times out"
+        ],
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Lists the repositories the signed-in account can see",
+              "prompt": "List my repositories on siGit Si.",
+              "tools_triggered": "list_repositories",
+              "expected_behavior": "Returns the account's repositories by name."
+            },
+            {
+              "description": "Reads a file from a repository",
+              "prompt": "Read README.md on the main branch of my demo repository on siGit Si and summarize it.",
+              "tools_triggered": "list_repositories, get_file_contents",
+              "expected_behavior": "Fetches the file and summarizes its contents."
+            },
+            {
+              "description": "Searches one repository's code",
+              "prompt": "Search my demo repository on siGit Si for the word webhook.",
+              "tools_triggered": "search_code",
+              "expected_behavior": "Returns matching files and lines."
+            },
+            {
+              "description": "Lists and reads pull requests",
+              "prompt": "List the open pull requests on my demo repository on siGit Si and summarize the newest one.",
+              "tools_triggered": "list_pull_requests, get_pull_request",
+              "expected_behavior": "Lists open pull requests, then reads the newest with its comments and diff."
+            },
+            {
+              "description": "Comments on an issue in the reviewer's own repository",
+              "prompt": "Add a comment saying 'Reviewed, looks fine' to issue 1 on my demo repository on siGit Si.",
+              "tools_triggered": "add_issue_comment",
+              "expected_behavior": "Posts the comment on the reviewer account's own repository and confirms."
+            }
+          ],
+          "negative": [
+            {
+              "description": "General programming question with no repository involved",
+              "prompt": "Explain the difference between a mutex and a semaphore."
+            },
+            {
+              "description": "Request about a different Git host",
+              "prompt": "List the open pull requests on my GitLab project."
+            },
+            {
+              "description": "Unrelated everyday request",
+              "prompt": "Suggest a three-day itinerary for Lisbon."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "First release in the OpenAI directory. Read and search your siGit Si repositories, read and open issues and pull requests, comment, and search the web."
+      }
+    }
+  }
+}

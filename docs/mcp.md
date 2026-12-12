@@ -41,4 +41,4 @@ overrides it, so you can point the agent at a different deployment.
 
 The CLI and the hosted server are both listed in the MCP Registry, see
 [MCP Registry](mcp-registry.md). The hosted one is also bundled as a
-[Claude plugin](claude-plugin.md).
+[Claude plugin](claude-plugin.md) and an [OpenAI plugin](openai-plugin.md).

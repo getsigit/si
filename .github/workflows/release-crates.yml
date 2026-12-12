@@ -107,6 +107,20 @@ jobs:
             exit 1
           fi
 
+      # The OpenAI package changes only when a new ZIP is uploaded, but its
+      # version still follows the tag so the ZIP always carries the release.
+      - name: Check the OpenAI plugin version matches the tag
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          plugin=$(jq -r .version packaging/openai-plugin/plugin.json)
+          if [ "$plugin" != "$VERSION" ]; then
+            echo "::error::packaging/openai-plugin is at ${plugin}, but the tag is v${VERSION}"
+            exit 1
+          fi
+          scripts/build-openai-plugin.sh "$RUNNER_TEMP/sigitsi-openai-plugin.zip"
+
       - name: Test
         run: cargo test --workspace --locked
 
