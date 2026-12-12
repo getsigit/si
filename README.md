@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/sigit-si.svg" alt="siGit Si" width="96" height="96">
+  <img src="https://raw.githubusercontent.com/getsigit/si/development/assets/sigit-si.svg" alt="siGit Si" width="96" height="96">
 </p>
 
 <h1 align="center">si</h1>
