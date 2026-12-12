@@ -22,7 +22,8 @@ OIDC, so one credential covers the pair.
 
 A package listing has a second hurdle: the registry fetches the crate from
 crates.io and looks for the `mcp-name: si.sigit/cli` marker in its README. That
-marker is an HTML comment in the root `README.md`. Crate versions are immutable,
+marker is a visible line in the root `README.md`, not an HTML comment: the registry
+reads the README as crates.io renders it, and the renderer drops comments. Crate versions are immutable,
 so a release that ships without the marker can never be listed, and fixing it
 costs a new version. Keep the marker when you edit the README.
 

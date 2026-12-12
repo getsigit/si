@@ -64,10 +64,10 @@ jobs:
         shell: bash
         run: |
           # The registry stores metadata only, and validates a package listing
-          # by fetching the package and looking for a marker naming the server.
-          # Checking the working tree isn't enough: a version published before
-          # the marker landed will never carry it, and crates.io versions are
-          # immutable. The comparison is case-sensitive.
+          # by fetching the package's README and looking for a marker naming the
+          # server. Checking the working tree isn't enough: a version published
+          # before the marker landed will never carry it, and crates.io versions
+          # are immutable. The comparison is case-sensitive.
           server_name="$(jq -r '.name' server.json)"
           crate="$(jq -r '.packages[0].identifier' server.json)"
 
@@ -86,16 +86,26 @@ jobs:
             sleep 30
           done
 
-          curl -fsSL -H "User-Agent: getsigit/si release-workflow" -o package.crate \
-            "https://crates.io/api/v1/crates/${crate}/${CRATE_VERSION}/download"
-          # `readme` in crates/cli/Cargo.toml points at the repo-root README,
-          # which cargo copies to the crate root when packaging.
-          if ! tar -xOzf package.crate "${crate}-${CRATE_VERSION}/README.md" | grep -q "mcp-name: ${server_name}"; then
-            echo "${crate} ${CRATE_VERSION} README is missing the 'mcp-name: ${server_name}' marker." >&2
-            echo "crates.io versions are immutable — cut a new release with the marker in place." >&2
+          # The registry does not read the tarball. It asks crates.io for the
+          # rendered README and searches that HTML, and the renderer drops
+          # HTML comments. So check the same page, not the raw file.
+          found=0
+          for attempt in $(seq 1 10); do
+            readme_url="$(curl -fsSL -H "User-Agent: getsigit/si release-workflow" -H "Accept: application/json" \
+              "https://crates.io/api/v1/crates/${crate}/${CRATE_VERSION}/readme" | jq -r '.url // empty')"
+            if [ -n "${readme_url}" ] && curl -fsSL -H "User-Agent: getsigit/si release-workflow" "${readme_url}" | grep -q "mcp-name: ${server_name}"; then
+              found=1
+              break
+            fi
+            echo "Rendered README not showing the marker yet (attempt ${attempt}/10)..."
+            sleep 15
+          done
+          if [ "${found}" -ne 1 ]; then
+            echo "${crate} ${CRATE_VERSION} rendered README is missing 'mcp-name: ${server_name}'." >&2
+            echo "The marker must be visible text, not an HTML comment, which crates.io strips." >&2
+            echo "crates.io versions are immutable, so cut a new release with the marker in place." >&2
             exit 1
           fi
-          rm package.crate
 
       - name: Optionally override the version in the hosted listing
         if: ${{ !inputs.skip_hosted }}
