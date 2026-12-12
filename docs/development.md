@@ -1,0 +1,24 @@
+# Development
+
+```sh
+make build   # cargo build --workspace
+make test    # cargo test --workspace
+make lint    # cargo clippy --workspace --all-targets -- -D warnings
+make fmt     # cargo fmt --all
+make check   # fmt + lint + test
+```
+
+## Workspace layout
+
+- **`crates/sigit-si-api`**: a standalone, typed Rust client for the sigit.si
+  JSON API. No CLI dependencies (clap, dialoguer, and so on), so any Rust
+  project that wants to talk to sigit.si can use it.
+- **`crates/cli`**: the `si` binary: command parsing, terminal rendering, git
+  remote resolution, and credential storage, built on top of `sigit-si-api`.
+
+Issues, pull requests, and code search have no REST surface on sigit.si yet.
+They're served over the same MCP JSON-RPC endpoint the AI agent uses.
+`sigit-si-api` speaks that transport internally; it's not visible at the call
+site.
+
+Open pull requests against `development`.
