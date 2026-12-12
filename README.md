@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/sigit-si.svg" alt="siGit Si" width="96" height="96">
+</p>
+
 # sigit-si-cli
 
 `si` is the command line interface for [sigit.si](https://sigit.si) — sign in,
