@@ -42,7 +42,7 @@ use {
     },
     schemars::JsonSchema,
     serde::Deserialize,
-    sigit_si_api::{Client, NewFork, NewRepository, State},
+    sigit_si_api::{Client, NewFork, NewRepository, PullBase, State},
 };
 
 /// The tool groups `--toolsets` selects from.
@@ -405,9 +405,14 @@ struct CreatePullArgs {
     /// server is running.
     #[serde(default)]
     head: Option<String>,
-    /// Branch to merge into. Defaults to main.
+    /// Branch to merge into. Defaults to main. Leave out with
+    /// `base_pull_request`.
     #[serde(default)]
     base: Option<String>,
+    /// Number of an open pull request to stack on. Its head branch becomes the
+    /// base. A pull request can only join a stack when it is opened.
+    #[serde(default)]
+    base_pull_request: Option<i64>,
     /// Pull request body, in Markdown.
     #[serde(default)]
     body: Option<String>,
@@ -461,6 +466,7 @@ impl SiMcpServer {
             title,
             head,
             base,
+            base_pull_request,
             body,
             repo,
             head_repo,
@@ -479,7 +485,20 @@ impl SiMcpServer {
                 })?
             }
         };
-        let base = base.unwrap_or_else(|| "main".to_string());
+        if base.is_some() && base_pull_request.is_some() {
+            return Err(ErrorData::invalid_params(
+                "Pass `base` or `base_pull_request`, not both.",
+                None,
+            ));
+        }
+        let branch;
+        let target = match base_pull_request {
+            Some(number) => PullBase::PullRequest(number),
+            None => {
+                branch = base.unwrap_or_else(|| "main".to_string());
+                PullBase::Branch(&branch)
+            }
+        };
 
         let created = self
             .client()?
@@ -487,7 +506,7 @@ impl SiMcpServer {
                 &repo,
                 &title,
                 &head,
-                &base,
+                target,
                 body.as_deref(),
                 head_repo.as_deref(),
             )

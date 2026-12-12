@@ -214,8 +214,13 @@ pub enum PrCommand {
         /// checkout's repository when --head is left out and it differs.
         #[arg(long)]
         head_repo: Option<String>,
-        #[arg(long, default_value = "main")]
-        base: String,
+        /// Branch to merge into. Defaults to main.
+        #[arg(long)]
+        base: Option<String>,
+        /// Stack on this open pull request: its head branch becomes the base.
+        /// A pull request can only join a stack when it is opened.
+        #[arg(long, value_name = "NUMBER", conflicts_with = "base")]
+        stack_on: Option<i64>,
         #[arg(long)]
         body: Option<String>,
         repo: Option<String>,

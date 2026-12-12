@@ -1,11 +1,10 @@
 {
   "name": "sigitsi",
   "displayName": "siGit Si",
-  "version": "1.5.0",
-  "description": "Work with your siGit (sigit.si) repositories from Claude: browse and search code, read and open issues and pull requests, comment, and search the web.",
+  "version": "1.5.1",
+  "description": "Work with your siGit Si repositories from Claude: browse and search code, read and open issues and pull requests, comment, and search the web. Signs in with your siGit Si account.",
   "author": {
     "name": "siGit Si",
-    "email": "privacy@sigit.si",
     "url": "https://sigit.si"
   },
   "homepage": "https://sigit.si",

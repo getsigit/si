@@ -1,189 +1,50 @@
-# sigit-si-cli
+<p align="center">
+  <img src="https://raw.githubusercontent.com/getsigit/si/development/assets/sigit-si.svg" alt="siGit Si" width="96" height="96">
+</p>
 
-`si` is the command line interface for [sigit.si](https://sigit.si) — sign in,
-manage repositories, review pull requests, triage issues, search code, and
-drive Cloud Sessions, all from the terminal.
+<h1 align="center">si</h1>
+
+<p align="center"><strong>siGit Si from the terminal.</strong></p>
+
+<p align="center">
+  <a href="https://crates.io/crates/sigit-si-cli"><img src="https://img.shields.io/crates/v/sigit-si-cli?style=flat-square&labelColor=15171A&color=FE6D36" alt="Crates.io"></a>
+  <a href="https://www.npmjs.com/package/@getsigit/si"><img src="https://img.shields.io/npm/v/@getsigit/si?style=flat-square&labelColor=15171A&color=FE6D36" alt="npm"></a>
+  <a href="https://pypi.org/project/sigit-si-cli/"><img src="https://img.shields.io/pypi/v/sigit-si-cli?style=flat-square&labelColor=15171A&color=FE6D36" alt="PyPI"></a>
+  <a href="https://www.nuget.org/packages/SiGit.Cli"><img src="https://img.shields.io/nuget/v/SiGit.Cli?style=flat-square&labelColor=15171A&color=FE6D36&label=nuget" alt="NuGet"></a>
+  <a href="https://github.com/getsigit/si/releases"><img src="https://img.shields.io/github/v/release/getsigit/si?style=flat-square&labelColor=15171A&color=FE6D36" alt="Release"></a>
+  <a href="https://github.com/getsigit/si/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/getsigit/si/ci.yml?style=flat-square&labelColor=15171A&label=ci" alt="CI"></a>
+  <a href="https://github.com/getsigit/si/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-FE6D36?style=flat-square&labelColor=15171A" alt="License"></a>
+</p>
+
+`si` is the command line interface for [siGit Si](https://sigit.si), the Git forge of Sigit AI. Sign in, manage repositories, review pull requests, triage issues, search code, and drive Cloud Sessions, all from the terminal. It is also an MCP server, so an AI agent can do the same through the same account.
+
+siGit Si's MCP server is built into [siGit Code](https://sigit.si/code), so once you sign in, the coding agent can work with your repositories without extra setup.
+
+<!-- mcp-name: si.sigit/cli -->
 
 ## Install
 
 ```sh
-cargo install --path crates/cli
+cargo install sigit-si-cli
+npm install -g @getsigit/si
+pipx install sigit-si-cli
 ```
 
-This installs a binary named `si`. Prebuilt binaries are also available:
+More ways, including .NET and prebuilt binaries with checksums, are in [docs/install.md](docs/install.md).
 
-```sh
-npm install -g @getsigit/si                 # npm
-pipx install sigit-si-cli                   # PyPI (or: uvx --from sigit-si-cli si)
-dotnet tool install --global SiGit.Cli      # .NET
-```
+## Use it your way
 
-Or download a binary for your platform from
-[GitHub Releases](https://github.com/getsigit/si/releases); each asset has a
-`.sha256` file next to it.
+- **In the terminal.** `si auth login`, then `si repo list`, `si pr list`, `si issue create` and the rest. Inside a checkout, `si` infers the repository from the git remote. Add `--json` to any read command for machine-readable output. See [usage](docs/usage.md).
+- **In scripts and CI.** `SIGIT_TOKEN` replaces the interactive login, and `si api` reaches any endpoint. See [environments](docs/usage.md#environments).
+- **As an MCP server.** `si mcp` serves the same commands to an agent over stdio, with `--read-only` and `--toolsets` to trim what it can do. It is listed in the MCP Registry as `si.sigit/cli`, and there is a [Claude plugin](docs/claude-plugin.md) for the hosted server. See [MCP](docs/mcp.md).
 
-## Usage
+## Docs
 
-```sh
-si auth login                     # sign in with your sigit.si account
-si repo list                      # your repositories
-si repo create my-project --private
-si repo clone seto/my-project      # clone with your sign-in, no token in the URL
-si repo fork acme/app --clone     # fork, then clone the fork
-si repo create demo --org acme --readme
-si auth setup-git                  # or let plain `git clone` use it too
+[Install](docs/install.md), [usage](docs/usage.md), [MCP](docs/mcp.md), [MCP Registry](docs/mcp-registry.md), [Claude plugin](docs/claude-plugin.md), [releasing](docs/releasing.md), [development](docs/development.md). The index is [docs/README.md](docs/README.md).
 
-# Inside a repo checkout, si infers OWNER/NAME from the sigit.si git remote —
-# --repo is only needed when you're not standing in one.
-si pr list
-si pr view 42
-si pr create --title "Fix the thing" --base main
-si pr create --title "From my fork" acme/app   # in a fork checkout
-si pr checks 42                   # commit statuses on its head
+## Contributing
 
-si issue list --state open
-si issue create --title "Bug: ..." --body "Steps to reproduce..."
-
-si code search "TODO" --ref main
-si code view README.md
-
-si status set HEAD --state success --context ci/test
-si status view                     # the checks on HEAD
-
-si run start --repo seto/app "Fix the failing build"
-si run list
-si run view 12                     # status and the end of the transcript
-
-si site publish --wait             # publish the default branch as a site
-si site view
-
-si session new --title "Refactor auth"
-si models
-si billing show
-
-si auth signup                     # also: resend, reset-password, delete-account
-
-si browse                          # open the current repo on sigit.si
-si api repos                       # raw escape hatch for any endpoint
-```
-
-Pass `--json` to any read command for machine-readable output.
-
-### As an MCP server
-
-<!-- mcp-name: si.sigit/cli -->
-
-`si mcp` serves these same commands to an AI agent as
-[MCP](https://modelcontextprotocol.io) tools over stdio:
-
-```jsonc
-{
-  "mcpServers": {
-    "sigit": { "command": "si", "args": ["mcp"] }
-  }
-}
-```
-
-There is nothing to authenticate — the server reuses the token `si auth login`
-stored. Point your editor at the directory of a checkout and repository tools
-default to the repo you're standing in, so the agent can say "list the open
-pull requests" without naming one; `create_pull_request` likewise defaults its
-head to the checked-out branch.
-
-Trim the tool list when an agent doesn't need all of it:
-
-```sh
-si mcp --read-only                    # drop every tool that writes
-si mcp --toolsets repo,issue,pr,code  # or SIGIT_TOOLSETS=repo,issue
-```
-
-Toolsets are `account`, `repo`, `issue`, `pr`, `code`, `hook`, `session`, and
-`billing`. sigit.si also hosts a remote MCP server at `/api/v1/mcp` for clients
-that would rather connect over HTTP than spawn a binary.
-
-### Environments
-
-```sh
-si --environment dev repo list          # a local sigit.si server (localhost:3000)
-SIGIT_HOST=staging.example.com si repo list
-```
-
-Credentials are stored per-environment in `~/.sigit/token` (or
-`~/.sigit-dev/token`). `SIGIT_TOKEN` overrides the stored token, which is how
-CI authenticates without an interactive login.
-
-## Workspace layout
-
-- **`crates/sigit-si-api`** — a standalone, typed Rust client for the sigit.si
-  JSON API. No CLI dependencies (clap, dialoguer, …); usable from any Rust
-  project that wants to talk to sigit.si.
-- **`crates/cli`** — the `si` binary: command parsing, terminal rendering, git
-  remote resolution, and credential storage, built on top of `sigit-si-api`.
-
-Issues, pull requests, and code search have no REST surface on sigit.si yet —
-they're served over the same MCP (Model Context Protocol) JSON-RPC endpoint
-the AI agent uses. `sigit-si-api` speaks that transport internally; it's not
-visible at the call site.
-
-## Claude plugin
-
-`packaging/claude-plugin` is the siGit plugin for the Claude plugin directory. It bundles the
-hosted server at `https://sigit.si/api/v1/mcp`, not `si mcp`, so it works in claude.ai and
-Cowork as well as Claude Code, and users sign in through the browser with sigit.si's OAuth
-server. The directory tracks `main` and reads that folder, and it publishes an update only
-when `version` in `.claude-plugin/plugin.json` rises, so that version moves with the crates
-(`release-crates.yml` fails if it doesn't match the tag). Its README is the listing text and
-goes through the directory's policy review, so it must not tell people to install or add any
-other MCP server.
-
-## MCP Registry listings
-
-This repo publishes two entries to the
-[official MCP Registry](https://registry.modelcontextprotocol.io), one per way
-of reaching the same tools, so registry-aware clients can add either in one
-click:
-
-| Listing | File | What it is |
-| --- | --- | --- |
-| `si.sigit/cli` | `server.json` | This CLI: a cargo package listing that runs `si mcp` over stdio. |
-| `si.sigit/sigit` | `server-sigit.json` | The hosted server at `sigit.si/api/v1/mcp`, a remote Streamable-HTTP listing. The endpoint `sigit-si-api` talks to, and the official server siGit Code bakes in. |
-
-The CLI holds `server.json` because it's what this repo ships, and that's the
-filename `mcp-publisher` defaults to. Sibling listings are named after their
-own leaf, so the file says which entry it publishes.
-
-Both go out through the `release-mcp-registry.yml` workflow, and both prove
-namespace ownership with a DNS TXT record on `sigit.si` rather than GitHub
-OIDC, so one credential covers the pair. A package listing has a second hurdle:
-the registry fetches the crate from crates.io and looks for the
-`mcp-name: si.sigit/cli` marker in its README, which is why that marker sits in
-this file. Crate versions are immutable, so a release that ships without the
-marker can never be listed, and fixing it costs a new version. The internal
-setup and release runbook live with the server (private `sigit-si` repo).
-
-To cut a release, bump `[workspace.package].version` and the `sigit-si-api`
-dependency in the root `Cargo.toml`, and the `version` in
-`packaging/npm/si/package.json` and its lockfile (`release-npm.yml` fails when
-it differs from the tag; PyPI and NuGet read the version from the crate), and
-`version` in `packaging/claude-plugin/.claude-plugin/plugin.json`, merge `development` into `main`, and push a
-`vX.Y.Z` tag. `release-crates.yml` checks the crate versions against the tag,
-publishes whichever of `sigit-si-api` and `sigit-si-cli` isn't on crates.io yet
-(through Trusted Publishing, so no token is stored), then dispatches
-`release-mcp-registry.yml`. The same tag also starts `release-github.yml`
-(release assets with checksums), `release-npm.yml`, `release-pypi.yml` and
-`release-nuget.yml`. They run independently, publish through Trusted Publishing
-where the registry supports it, and skip a version that is already published,
-so any of them can be re-run on its own.
-
-## Development
-
-```sh
-make build   # cargo build --workspace
-make test    # cargo test --workspace
-make lint    # cargo clippy --workspace --all-targets -- -D warnings
-make fmt     # cargo fmt --all
-make check   # fmt + lint + test
-```
+Issues and pull requests are welcome. Open one against `development`.
 
 ## Disclaimer
 
@@ -191,4 +52,8 @@ All em dashes are written by Seto Elkahfi.
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)
+
+## Copyright
+
+© 2026 [siGit Code & Deploy](https://sigit.si).
