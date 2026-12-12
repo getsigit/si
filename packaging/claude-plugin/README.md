@@ -39,7 +39,7 @@ other tools only read. Check what Claude proposes before you approve a change.
 
 ## What data is sent where
 
-The plugin talks only to `https://sigit.si/api/v1/mcp`, the siGit Si API. Claude sends it the
+The plugin talks to `https://sigit.si/api/v1/mcp`, the siGit Si API. Claude sends it the
 arguments for each tool (a repository, a path, a search query, the text of an issue or comment
 you ask it to post) and gets back the results (file contents, issues, pull requests). What
 comes back is sent to Claude and handled under Anthropic's terms. The plugin stores nothing on
