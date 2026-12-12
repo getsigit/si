@@ -31,7 +31,7 @@ Toolsets are `account`, `repo`, `issue`, `pr`, `code`, `hook`, `session`, and
 
 ## The hosted server
 
-sigit.si also hosts a remote MCP server at `/api/v1/mcp` for clients that would
+siGit Si also hosts a remote MCP server at `/api/v1/mcp` for clients that would
 rather connect over HTTP than spawn a binary.
 
 [siGit Code](https://sigit.si/code) has this server built in as its official MCP

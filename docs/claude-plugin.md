@@ -1,9 +1,9 @@
 # Claude plugin
 
-`packaging/claude-plugin` is the siGit plugin for the Claude plugin directory.
+`packaging/claude-plugin` is the siGit Si plugin for the Claude plugin directory.
 It bundles the hosted server at `https://sigit.si/api/v1/mcp`, not `si mcp`, so
 it works in claude.ai and Cowork as well as Claude Code, and users sign in
-through the browser with sigit.si's OAuth server.
+through the browser with siGit Si's OAuth server.
 
 The directory tracks `main` and reads that folder, and it publishes an update
 only when `version` in `.claude-plugin/plugin.json` rises, so that version moves

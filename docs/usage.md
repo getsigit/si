@@ -1,7 +1,7 @@
 # Usage
 
 ```sh
-si auth login                     # sign in with your sigit.si account
+si auth login                     # sign in with your siGit Si account
 si repo list                      # your repositories
 si repo create my-project --private
 si repo clone seto/my-project      # clone with your sign-in, no token in the URL
@@ -49,7 +49,7 @@ Pass `--json` to any read command for machine-readable output.
 ## Environments
 
 ```sh
-si --environment dev repo list          # a local sigit.si server (localhost:3000)
+si --environment dev repo list          # a local siGit Si server (localhost:3000)
 SIGIT_HOST=staging.example.com si repo list
 ```
 
