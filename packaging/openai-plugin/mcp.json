@@ -6,7 +6,13 @@
       "url": "https://sigit.si/api/v1/mcp",
       "extensions": {
         "com.openai": {
-          "auth": { "type": "oauth", "client": { "mode": "dcr" } }
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://sigit.si/oauth/authorize",
+            "tokenUrl": "https://sigit.si/oauth/token",
+            "registrationUrl": "https://sigit.si/oauth/register",
+            "client": { "mode": "dcr" }
+          }
         }
       }
     }
