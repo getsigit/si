@@ -37,6 +37,23 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  # The MCP Registry reads the README as crates.io renders it, which drops
+  # HTML comments. A comment-only marker would burn a crate version.
+  mcp-marker:
+    name: MCP Registry README marker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require a visible mcp-name marker
+        shell: bash
+        run: |
+          name="$(jq -r '.name' server.json)"
+          if ! sed 's/<!--.*-->//g' README.md | grep -q "mcp-name: ${name}"; then
+            echo "README.md needs a visible 'mcp-name: ${name}' line (not an HTML comment)." >&2
+            exit 1
+          fi
+
   # Packaging breakage should show up on the pull request, not on the tag.
   npm-launcher:
     name: npm launcher typecheck

@@ -20,7 +20,7 @@
 
 siGit Si's MCP server is built into [siGit Code](https://sigit.si/code), so once you sign in, the coding agent can work with your repositories without extra setup.
 
-<!-- mcp-name: si.sigit/cli -->
+MCP Registry name: `mcp-name: si.sigit/cli`
 
 ## Install
 
