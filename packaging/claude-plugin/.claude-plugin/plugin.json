@@ -1,7 +1,7 @@
 {
   "name": "sigitsi",
   "displayName": "siGit Si",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Work with your siGit Si repositories from Claude: browse and search code, read and open issues and pull requests, comment, and search the web. Signs in with your siGit Si account.",
   "author": {
     "name": "siGit Si",
