@@ -45,9 +45,10 @@ you ask it to post) and gets back the results (file contents, issues, pull reque
 comes back is sent to Claude and handled under Anthropic's terms. The plugin stores nothing on
 your machine and has no scripts, executables, or hooks.
 
-`web_search` sends your search query to Brave Search, which returns the results. Brave does not
-receive your account details. siGit Si keeps your repositories, issues and pull requests until
-you delete them or your account.
+`web_search` sends your search query to Telusur, the search service siGit Si runs on the smbCloud
+platform. Telusur passes the query to Brave Search or Tavily, which return the results. They
+receive the query text, not your account details. siGit Si keeps your repositories, issues and
+pull requests until you delete them or your account.
 
 ## Privacy
 
