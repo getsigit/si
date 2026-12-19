@@ -2,6 +2,10 @@
 
 ```sh
 si auth login                     # sign in with your siGit Si account
+si auth status                    # every signed-in account, the active one marked
+si auth switch -u seto            # make another signed-in account the active one
+si auth switch                    # toggle between two accounts, or pick from more
+si auth logout -u seto            # sign out of one account
 si repo list                      # your repositories
 si repo create my-project --private
 si repo clone seto/my-project      # clone with your sign-in, no token in the URL
@@ -53,6 +57,12 @@ si --environment dev repo list          # a local siGit Si server (localhost:300
 SIGIT_HOST=staging.example.com si repo list
 ```
 
-Credentials are stored per-environment in `~/.sigit/token` (or
-`~/.sigit-dev/token`). `SIGIT_TOKEN` overrides the stored token, which is how
-CI authenticates without an interactive login.
+Credentials are stored per environment in `~/.sigit/hosts.json` (or
+`~/.sigit-dev/hosts.json`), readable only by you. Each host lists its signed-in
+accounts and which one is active, the way `gh` does. Accounts are tracked by
+user id, so renaming an account on sigit.si does not orphan its token. A token
+from the old single-account `token` file is moved over the next time you run an
+`si auth` command.
+
+`SIGIT_TOKEN` overrides the active account, which is how CI authenticates
+without an interactive login. `si auth switch` warns while it is set.

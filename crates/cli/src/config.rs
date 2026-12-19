@@ -1,10 +1,13 @@
 //! Where `si` keeps its credentials.
 //!
-//! One file per environment under `$HOME`: `~/.sigit/token` for production,
-//! `~/.sigit-dev/token` for a local server. `SIGIT_TOKEN` overrides both, which
-//! is how CI authenticates without a login step.
+//! One directory per environment under `$HOME`: `~/.sigit` for production,
+//! `~/.sigit-dev` for a local server. Accounts live in `hosts.json` there (see
+//! [`crate::hosts`]); a bare `token` file from before multi-account support is
+//! still read until the next command that can migrate it. `SIGIT_TOKEN`
+//! overrides everything, which is how CI authenticates without a login step.
 
 use {
+    crate::hosts::Hosts,
     anyhow::{anyhow, Context, Result},
     sigit_si_api::Environment,
     std::{
@@ -13,7 +16,7 @@ use {
     },
 };
 
-/// Environment variable holding a token, checked before the token file.
+/// Environment variable holding a token, checked before any stored account.
 pub const TOKEN_ENV: &str = "SIGIT_TOKEN";
 
 /// `~/.sigit` (or `~/.sigit-dev`), created if absent.
@@ -24,40 +27,37 @@ pub fn config_dir(environment: Environment) -> Result<PathBuf> {
     Ok(dir)
 }
 
-pub fn token_path(environment: Environment) -> Result<PathBuf> {
-    Ok(config_dir(environment)?.join("token"))
+/// The key accounts are filed under: the host of the environment's base URL,
+/// such as `sigit.si` or `localhost:3000`. It follows `SIGIT_HOST`, so a
+/// staging box has accounts of its own.
+pub fn host_key(environment: Environment) -> String {
+    host_of(&environment.base_url())
 }
 
-/// The token for this environment, from `SIGIT_TOKEN` or the token file.
-///
-/// Returns `None` rather than an error when there is simply no token — "not
-/// signed in" is an expected state that callers phrase themselves.
-pub fn read_token(environment: Environment) -> Option<String> {
-    if let Ok(token) = std::env::var(TOKEN_ENV) {
-        let token = token.trim().to_string();
-        if !token.is_empty() {
-            return Some(token);
-        }
-    }
+fn host_of(base_url: &str) -> String {
+    base_url
+        .split_once("://")
+        .map_or(base_url, |(_, rest)| rest)
+        .trim_end_matches('/')
+        .to_string()
+}
 
-    let path = token_path(environment).ok()?;
-    let token = fs::read_to_string(path).ok()?.trim().to_string();
+fn legacy_path(dir: &Path) -> PathBuf {
+    dir.join("token")
+}
+
+/// The pre-multi-account token file, if it holds anything.
+pub fn legacy_token(environment: Environment) -> Option<String> {
+    let dir = config_dir(environment).ok()?;
+    let token = fs::read_to_string(legacy_path(&dir))
+        .ok()?
+        .trim()
+        .to_string();
     (!token.is_empty()).then_some(token)
 }
 
-/// Persist a token, readable only by its owner.
-pub fn write_token(environment: Environment, token: &str) -> Result<PathBuf> {
-    let path = token_path(environment)?;
-    fs::write(&path, token.trim())
-        .with_context(|| format!("Could not write {}.", path.display()))?;
-    restrict_permissions(&path)?;
-    Ok(path)
-}
-
-/// Remove the stored token. Succeeds when there was nothing to remove — sign
-/// out should be idempotent, including after a token has already expired.
-pub fn clear_token(environment: Environment) -> Result<()> {
-    let path = token_path(environment)?;
+pub fn clear_legacy_token(environment: Environment) -> Result<()> {
+    let path = legacy_path(&config_dir(environment)?);
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -65,18 +65,36 @@ pub fn clear_token(environment: Environment) -> Result<()> {
     }
 }
 
-#[cfg(unix)]
-fn restrict_permissions(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-        .with_context(|| format!("Could not set permissions on {}.", path.display()))
+/// The token to use: `SIGIT_TOKEN`, else the active account's, else the legacy
+/// file.
+///
+/// Returns `None` rather than an error when there is simply no token — "not
+/// signed in" is an expected state that callers phrase themselves.
+pub fn read_token(environment: Environment) -> Option<String> {
+    if let Some(token) = env_token() {
+        return Some(token);
+    }
+    let dir = config_dir(environment).ok()?;
+    resolve_token(&dir, &host_key(environment)).or_else(|| legacy_token(environment))
 }
 
-#[cfg(not(unix))]
-fn restrict_permissions(_path: &Path) -> Result<()> {
-    // Windows inherits the user-profile ACL, which is already owner-only.
-    Ok(())
+/// The token from `SIGIT_TOKEN`, if set and non-empty.
+pub fn env_token() -> Option<String> {
+    let token = std::env::var(TOKEN_ENV).ok()?.trim().to_string();
+    (!token.is_empty()).then_some(token)
+}
+
+fn resolve_token(dir: &Path, host: &str) -> Option<String> {
+    let hosts = Hosts::load(dir).ok()?;
+    let (_, account) = hosts.host(host)?.active()?;
+    Some(account.oauth_token.clone())
+}
+
+/// Load the accounts for this environment, with the directory they came from.
+pub fn load_hosts(environment: Environment) -> Result<(PathBuf, Hosts)> {
+    let dir = config_dir(environment)?;
+    let hosts = Hosts::load(&dir)?;
+    Ok((dir, hosts))
 }
 
 #[cfg(test)]
@@ -91,17 +109,22 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
-    fn a_written_token_is_owner_only() {
-        use std::os::unix::fs::PermissionsExt;
+    fn the_host_key_drops_the_scheme() {
+        assert_eq!(host_of("https://sigit.si"), "sigit.si");
+        assert_eq!(host_of("http://localhost:3000/"), "localhost:3000");
+    }
 
+    #[test]
+    fn the_active_account_supplies_the_token() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("token");
-        fs::write(&path, "secret").unwrap();
-        restrict_permissions(&path).unwrap();
+        let mut hosts = Hosts::default();
+        hosts.host_mut("sigit.si").upsert(1, "alice", "ta");
+        hosts.host_mut("sigit.si").upsert(2, "bob", "tb");
+        hosts.host_mut("sigit.si").set_active(1).unwrap();
+        hosts.save(dir.path()).unwrap();
 
-        let mode = fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        assert_eq!(resolve_token(dir.path(), "sigit.si").as_deref(), Some("ta"));
+        assert_eq!(resolve_token(dir.path(), "other.example"), None);
     }
 }

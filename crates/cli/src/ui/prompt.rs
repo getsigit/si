@@ -4,7 +4,7 @@
 use {
     anyhow::{anyhow, Result},
     console::Term,
-    dialoguer::{theme::ColorfulTheme, Confirm, Input, Password},
+    dialoguer::{theme::ColorfulTheme, Confirm, Input, Password, Select},
 };
 
 fn require_tty(what: &str) -> Result<()> {
@@ -52,5 +52,15 @@ pub fn confirm(label: &str, default: bool) -> Result<bool> {
     Ok(Confirm::with_theme(&ColorfulTheme::default())
         .with_prompt(label)
         .default(default)
+        .interact()?)
+}
+
+/// Pick one of `items`, returning its index.
+pub fn select(label: &str, items: &[String]) -> Result<usize> {
+    require_tty(label)?;
+    Ok(Select::with_theme(&ColorfulTheme::default())
+        .with_prompt(label)
+        .items(items)
+        .default(0)
         .interact()?)
 }

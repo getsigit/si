@@ -3,17 +3,20 @@ use {
         cli::{AuthCommand, GitCredentialOperation},
         config,
         context::Ctx,
-        credential, ui,
+        credential,
+        hosts::{Hosts, Next},
+        ui,
     },
     anyhow::{anyhow, Context, Result},
-    sigit_si_api::{account::incomplete_reason, models::AccountStatus},
+    sigit_si_api::{account::incomplete_reason, models::AccountStatus, Client},
     std::io::{self, Write},
 };
 
 pub async fn run(ctx: &Ctx, command: AuthCommand) -> Result<()> {
     match command {
         AuthCommand::Login { email } => login(ctx, email).await,
-        AuthCommand::Logout => logout(ctx).await,
+        AuthCommand::Logout { user } => logout(ctx, user).await,
+        AuthCommand::Switch { user } => switch(ctx, user).await,
         AuthCommand::Status => status(ctx).await,
         AuthCommand::Signup { email } => signup(ctx, email).await,
         AuthCommand::Resend { email } => resend(ctx, email).await,
@@ -112,10 +115,57 @@ async fn delete_account(ctx: &Ctx, yes: bool) -> Result<()> {
         }
     }
 
+    let user = ctx.client.user().await?;
     ctx.client.delete_account().await?;
-    config::clear_token(ctx.environment)?;
+    forget_account(ctx, user.id)?;
     ui::success("Your account was deleted.");
     Ok(())
+}
+
+/// A client for the same deployment as `ctx`, signed in with `token`.
+fn client_with(ctx: &Ctx, token: &str) -> Result<Client> {
+    Ok(Client::new(ctx.environment)?.with_token(token))
+}
+
+/// Move a token from the pre-multi-account `token` file into `hosts.json`.
+/// Best effort: a token that no longer works, or no network, leaves the file
+/// where it is, and it keeps being read as before.
+async fn migrate_legacy(ctx: &Ctx) -> Result<()> {
+    let host = config::host_key(ctx.environment);
+    let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
+    if hosts.host(&host).is_some_and(|h| h.active().is_some()) {
+        return Ok(());
+    }
+    let Some(token) = config::legacy_token(ctx.environment) else {
+        return Ok(());
+    };
+    let Ok(user) = client_with(ctx, &token)?.user().await else {
+        return Ok(());
+    };
+    hosts
+        .host_mut(&host)
+        .upsert(user.id, &user.username, &token);
+    hosts.save(&dir)?;
+    config::clear_legacy_token(ctx.environment)?;
+    Ok(())
+}
+
+/// Drop an account from `hosts.json`, after the server forgot it.
+fn forget_account(ctx: &Ctx, id: i64) -> Result<()> {
+    let host = config::host_key(ctx.environment);
+    let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
+    hosts.host_mut(&host).remove(id);
+    hosts.save(&dir)?;
+    config::clear_legacy_token(ctx.environment)
+}
+
+fn warn_if_token_env() {
+    if config::env_token().is_some() {
+        ui::note(format!(
+            "{} is set and still overrides the active account.",
+            config::TOKEN_ENV
+        ));
+    }
 }
 
 async fn login(ctx: &Ctx, email: Option<String>) -> Result<()> {
@@ -127,12 +177,23 @@ async fn login(ctx: &Ctx, email: Option<String>) -> Result<()> {
 
     match ctx.client.sign_in(&email, &password).await? {
         AccountStatus::Ready { access_token } => {
-            let path = config::write_token(ctx.environment, &access_token)?;
+            let user = client_with(ctx, &access_token)?.user().await?;
+            migrate_legacy(ctx).await?;
+
+            let host = config::host_key(ctx.environment);
+            let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
+            hosts
+                .host_mut(&host)
+                .upsert(user.id, &user.username, &access_token);
+            hosts.save(&dir)?;
+            // The old file would otherwise outlive the account it belonged to.
+            config::clear_legacy_token(ctx.environment)?;
+
             ui::success(format!(
-                "Signed in as {}. Token saved to {}.",
-                ui::highlight(&email),
-                path.display()
+                "Signed in as {}. It is now the active account for {host}.",
+                ui::highlight(&user.username),
             ));
+            warn_if_token_env();
             Ok(())
         }
         AccountStatus::NotFound => Err(anyhow!(
@@ -142,38 +203,199 @@ async fn login(ctx: &Ctx, email: Option<String>) -> Result<()> {
     }
 }
 
-async fn logout(ctx: &Ctx) -> Result<()> {
-    // A token file surviving from a previous, now-unauthenticated session
-    // shouldn't block sign-out — clear it locally either way.
-    if ctx.client.token().is_some() {
-        let _ = ctx.client.sign_out().await;
+/// Find an account by username. A miss refreshes every stored username first,
+/// since the account may have been renamed since it was last seen.
+async fn find_account(ctx: &Ctx, hosts: &mut Hosts, host: &str, name: &str) -> Result<i64> {
+    if let Some(id) = hosts.host_mut(host).find_by_username(name) {
+        return Ok(id);
     }
-    config::clear_token(ctx.environment)?;
-    ui::success("Signed out.");
+    refresh_usernames(ctx, hosts, host).await;
+    let config = hosts.host_mut(host);
+    config.find_by_username(name).ok_or_else(|| {
+        let signed_in = config.usernames().join(", ");
+        if signed_in.is_empty() {
+            anyhow!("You are not signed in. Run `si auth login` first.")
+        } else {
+            anyhow!(
+                "No account {name} on {host}. Signed in: {signed_in}. \
+                 Run `si auth login` to add it."
+            )
+        }
+    })
+}
+
+/// Ask the API who each token belongs to and correct the stored label.
+async fn refresh_usernames(ctx: &Ctx, hosts: &mut Hosts, host: &str) {
+    let tokens: Vec<(i64, String)> = hosts
+        .host_mut(host)
+        .users
+        .iter()
+        .map(|(id, a)| (*id, a.oauth_token.clone()))
+        .collect();
+    for (id, token) in tokens {
+        let Ok(client) = client_with(ctx, &token) else {
+            continue;
+        };
+        if let Ok(user) = client.user().await {
+            hosts.host_mut(host).relabel(id, &user.username);
+        }
+    }
+}
+
+async fn switch(ctx: &Ctx, user: Option<String>) -> Result<()> {
+    migrate_legacy(ctx).await?;
+    let host = config::host_key(ctx.environment);
+    let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
+
+    let id = match user {
+        Some(name) => find_account(ctx, &mut hosts, &host, &name).await?,
+        None => match hosts.host_mut(&host).next()? {
+            Next::Toggle(id) => id,
+            Next::Prompt => {
+                let config = hosts.host_mut(&host);
+                let ids: Vec<i64> = config.users.keys().copied().collect();
+                let labels: Vec<String> = ids
+                    .iter()
+                    .map(|id| {
+                        let name = &config.users[id].username;
+                        if config.user == Some(*id) {
+                            format!("{name} (active)")
+                        } else {
+                            name.clone()
+                        }
+                    })
+                    .collect();
+                ids[ui::prompt::select("Switch to which account?", &labels)?]
+            }
+        },
+    };
+
+    let config = hosts.host_mut(&host);
+    config.set_active(id)?;
+    let username = config.users[&id].username.clone();
+    hosts.save(&dir)?;
+
+    ui::emit(
+        ctx.json,
+        &serde_json::json!({ "host": host, "active": username }),
+        |_| {
+            ui::success(format!(
+                "Switched active account for {host} to {}.",
+                ui::highlight(&username)
+            ));
+        },
+    )?;
+    warn_if_token_env();
     Ok(())
 }
 
+async fn logout(ctx: &Ctx, user: Option<String>) -> Result<()> {
+    migrate_legacy(ctx).await?;
+    let host = config::host_key(ctx.environment);
+    let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
+
+    let id = match user {
+        Some(name) => Some(find_account(ctx, &mut hosts, &host, &name).await?),
+        None => hosts.host_mut(&host).active().map(|(id, _)| id),
+    };
+
+    let Some(id) = id else {
+        // Nothing stored. A stray legacy file shouldn't block sign-out either.
+        config::clear_legacy_token(ctx.environment)?;
+        ui::success("Signed out.");
+        return Ok(());
+    };
+
+    let config = hosts.host_mut(&host);
+    let account = config.users[&id].clone();
+    // Best effort: an expired token must not block removing it locally.
+    if let Ok(client) = client_with(ctx, &account.oauth_token) {
+        let _ = client.sign_out().await;
+    }
+    let next = config.remove(id);
+    let next_name = next.map(|id| config.users[&id].username.clone());
+    hosts.save(&dir)?;
+    config::clear_legacy_token(ctx.environment)?;
+
+    match next_name {
+        Some(name) => ui::success(format!(
+            "Signed out {}. Switched to {}.",
+            ui::highlight(&account.username),
+            ui::highlight(&name)
+        )),
+        None => ui::success(format!("Signed out {}.", ui::highlight(&account.username))),
+    }
+    warn_if_token_env();
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct AccountRow {
+    host: String,
+    username: String,
+    email: Option<String>,
+    active: bool,
+    valid: bool,
+}
+
 async fn status(ctx: &Ctx) -> Result<()> {
-    if ctx.client.token().is_none() {
-        println!("Not signed in to {}. Run `si auth login`.", ctx.environment);
+    migrate_legacy(ctx).await?;
+    let host = config::host_key(ctx.environment);
+    let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
+    let env_token = config::env_token();
+
+    let config = hosts.host_mut(&host).clone();
+    if config.users.is_empty()
+        && env_token.is_none()
+        && config::legacy_token(ctx.environment).is_none()
+    {
+        println!("Not signed in to {host}. Run `si auth login`.");
         return Ok(());
     }
 
-    match ctx.client.user().await {
-        Ok(user) => ui::emit(ctx.json, &user, |user| {
-            println!(
-                "Signed in to {} as {} <{}>.",
-                ctx.environment,
-                ui::highlight(&user.username),
-                user.email
-            );
-        }),
-        Err(e) if e.is_auth_failure() => {
-            config::clear_token(ctx.environment)?;
-            Err(anyhow!(
-                "Your session has expired. Run `si auth login` to sign in again."
-            ))
+    let mut rows = Vec::new();
+    for (id, account) in &config.users {
+        let user = client_with(ctx, &account.oauth_token)?.user().await;
+        let (username, email, valid) = match user {
+            Ok(user) => (user.username, Some(user.email), true),
+            Err(e) if e.is_auth_failure() => (account.username.clone(), None, false),
+            Err(e) => return Err(e.into()),
+        };
+        if valid && username != account.username {
+            hosts.host_mut(&host).relabel(*id, &username);
         }
-        Err(e) => Err(e.into()),
+        rows.push(AccountRow {
+            host: host.clone(),
+            username,
+            email,
+            active: config.user == Some(*id),
+            valid,
+        });
     }
+    hosts.save(&dir)?;
+
+    ui::emit(ctx.json, &rows, |rows| {
+        for row in rows {
+            let mark = if row.active { "✓" } else { "-" };
+            let state = match (&row.email, row.valid) {
+                (Some(email), _) => format!("<{email}>"),
+                (None, _) => format!(
+                    "(session expired, run `si auth logout -u {}` and sign in again)",
+                    row.username
+                ),
+            };
+            let active = if row.active { " (active)" } else { "" };
+            println!(
+                "{mark} Logged in to {} as {} {state}{active}",
+                row.host,
+                ui::highlight(&row.username)
+            );
+        }
+        if env_token.is_some() {
+            ui::note(format!(
+                "{} is set and overrides the active account.",
+                config::TOKEN_ENV
+            ));
+        }
+    })
 }
