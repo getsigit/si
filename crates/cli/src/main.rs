@@ -4,6 +4,7 @@ mod config;
 mod context;
 mod credential;
 mod git;
+mod hosts;
 mod mcp;
 mod ui;
 

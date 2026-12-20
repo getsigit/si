@@ -87,10 +87,21 @@ pub enum AuthCommand {
         #[arg(long)]
         email: Option<String>,
     },
-    /// Sign out and remove the stored token.
-    Logout,
-    /// Show who is currently signed in.
+    /// Sign out of an account and remove its stored token.
+    Logout {
+        /// The account to sign out of. Defaults to the active one.
+        #[arg(short, long)]
+        user: Option<String>,
+    },
+    /// Show every account you are signed in to, and which one is active.
     Status,
+    /// Switch the active account. With two accounts it toggles; with more it
+    /// asks, unless --user names one.
+    Switch {
+        /// The username to switch to.
+        #[arg(short, long)]
+        user: Option<String>,
+    },
     /// Create a sigit.si account. A confirmation email follows.
     Signup {
         #[arg(long)]
