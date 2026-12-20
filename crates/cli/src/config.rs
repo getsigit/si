@@ -56,6 +56,16 @@ pub fn legacy_token(environment: Environment) -> Option<String> {
     (!token.is_empty()).then_some(token)
 }
 
+/// Write the legacy token file, owner-only. Only a sign-in whose account
+/// could not be looked up uses it; the next `si auth` command migrates it.
+pub fn write_legacy_token(environment: Environment, token: &str) -> Result<PathBuf> {
+    let path = legacy_path(&config_dir(environment)?);
+    fs::write(&path, token.trim())
+        .with_context(|| format!("Could not write {}.", path.display()))?;
+    crate::hosts::restrict_permissions(&path)?;
+    Ok(path)
+}
+
 pub fn clear_legacy_token(environment: Environment) -> Result<()> {
     let path = legacy_path(&config_dir(environment)?);
     match fs::remove_file(&path) {

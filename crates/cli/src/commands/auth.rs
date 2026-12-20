@@ -133,9 +133,9 @@ fn client_with(ctx: &Ctx, token: &str) -> Result<Client> {
 async fn migrate_legacy(ctx: &Ctx) -> Result<()> {
     let host = config::host_key(ctx.environment);
     let (dir, mut hosts) = config::load_hosts(ctx.environment)?;
-    if hosts.host(&host).is_some_and(|h| h.active().is_some()) {
-        return Ok(());
-    }
+    // The file can hold a token from before multi-account support, or one a
+    // sign-in saved because it could not look the account up. Either way it is
+    // the most recent sign-in, so it becomes the active account.
     let Some(token) = config::legacy_token(ctx.environment) else {
         return Ok(());
     };
@@ -177,7 +177,21 @@ async fn login(ctx: &Ctx, email: Option<String>) -> Result<()> {
 
     match ctx.client.sign_in(&email, &password).await? {
         AccountStatus::Ready { access_token } => {
-            let user = client_with(ctx, &access_token)?.user().await?;
+            let user = match client_with(ctx, &access_token)?.user().await {
+                Ok(user) => user,
+                Err(e) => {
+                    // Keep the token rather than make the user sign in again.
+                    // It is read from the legacy file and moved into
+                    // hosts.json by the next `si auth` command.
+                    let path = config::write_legacy_token(ctx.environment, &access_token)?;
+                    ui::success(format!("Signed in. Token saved to {}.", path.display()));
+                    ui::note(format!(
+                        "Could not look up the account yet ({e}). Run `si auth status` to finish."
+                    ));
+                    warn_if_token_env();
+                    return Ok(());
+                }
+            };
             migrate_legacy(ctx).await?;
 
             let host = config::host_key(ctx.environment);
@@ -303,6 +317,7 @@ async fn logout(ctx: &Ctx, user: Option<String>) -> Result<()> {
         // Nothing stored. A stray legacy file shouldn't block sign-out either.
         config::clear_legacy_token(ctx.environment)?;
         ui::success("Signed out.");
+        warn_if_token_env();
         return Ok(());
     };
 
@@ -312,8 +327,11 @@ async fn logout(ctx: &Ctx, user: Option<String>) -> Result<()> {
     if let Ok(client) = client_with(ctx, &account.oauth_token) {
         let _ = client.sign_out().await;
     }
+    let was_active = config.user == Some(id);
     let next = config.remove(id);
-    let next_name = next.map(|id| config.users[&id].username.clone());
+    let next_name = next
+        .filter(|_| was_active)
+        .map(|id| config.users[&id].username.clone());
     hosts.save(&dir)?;
     config::clear_legacy_token(ctx.environment)?;
 
@@ -354,6 +372,7 @@ async fn status(ctx: &Ctx) -> Result<()> {
     }
 
     let mut rows = Vec::new();
+    let mut relabelled = false;
     for (id, account) in &config.users {
         let user = client_with(ctx, &account.oauth_token)?.user().await;
         let (username, email, valid) = match user {
@@ -363,6 +382,7 @@ async fn status(ctx: &Ctx) -> Result<()> {
         };
         if valid && username != account.username {
             hosts.host_mut(&host).relabel(*id, &username);
+            relabelled = true;
         }
         rows.push(AccountRow {
             host: host.clone(),
@@ -372,7 +392,9 @@ async fn status(ctx: &Ctx) -> Result<()> {
             valid,
         });
     }
-    hosts.save(&dir)?;
+    if relabelled {
+        hosts.save(&dir)?;
+    }
 
     ui::emit(ctx.json, &rows, |rows| {
         for row in rows {
