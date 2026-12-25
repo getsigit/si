@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "si.sigit/sigit",
-  "title": "siGit",
-  "description": "MCP server for siGit (sigit.si): browse repos, search code, manage PRs/issues, web search.",
+  "title": "siGit Si",
+  "description": "MCP server for siGit Si (sigit.si): browse repos, search code, manage PRs/issues, web search.",
   "version": "1.2.5",
   "websiteUrl": "https://sigit.si",
   "repository": {
