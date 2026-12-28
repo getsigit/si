@@ -1,12 +1,14 @@
-//! Pull requests. Served by the MCP tools; see [`crate::mcp`] for why.
+//! Pull requests. Reading and opening them goes through the MCP tools (see
+//! [`crate::mcp`] for why); merging is plain REST.
 
 use {
     crate::{
         client::Client,
         error::Result,
         issues::State,
-        models::{CreatedRef, PullRequest, PullRequestSummary},
+        models::{CreatedRef, MergedPull, PullRequest, PullRequestSummary},
     },
+    reqwest::{Method, RequestBuilder},
     serde_json::{json, Value},
 };
 
@@ -29,7 +31,55 @@ impl PullBase<'_> {
     }
 }
 
+/// How a pull request's head lands on its base.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MergeMethod {
+    /// A merge commit.
+    #[default]
+    Merge,
+    /// One commit on the base branch.
+    Squash,
+}
+
+impl MergeMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Squash => "squash",
+        }
+    }
+}
+
 impl Client {
+    /// `POST /api/v1/repos/:owner/:repo/pulls/:number/merge`
+    ///
+    /// A refusal lists every unmet requirement (draft, conflicts, reviews,
+    /// checks, a pull request below it in a stack) in the error message.
+    pub async fn merge_pull(
+        &self,
+        owner: &str,
+        repo: &str,
+        number: i64,
+        method: MergeMethod,
+    ) -> Result<MergedPull> {
+        self.send(self.merge_pull_request(owner, repo, number, method))
+            .await
+    }
+
+    fn merge_pull_request(
+        &self,
+        owner: &str,
+        repo: &str,
+        number: i64,
+        method: MergeMethod,
+    ) -> RequestBuilder {
+        self.request(
+            Method::POST,
+            &format!("repos/{owner}/{repo}/pulls/{number}/merge"),
+        )
+        .json(&json!({ "merge_method": method.as_str() }))
+    }
+
     /// Pull requests in `owner/repo`.
     pub async fn pulls(&self, repo: &str, state: State) -> Result<Vec<PullRequestSummary>> {
         let args = json!({ "repo": repo, "state": state.as_str() });
@@ -75,7 +125,38 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use {super::*, crate::Environment};
+
+    #[test]
+    fn a_merge_is_posted_to_the_pull_request() {
+        let client = Client::builder(Environment::Production)
+            .base_url("https://sigit.si")
+            .token("tok")
+            .build()
+            .unwrap();
+        let request = client
+            .merge_pull_request("seto", "demo", 4, MergeMethod::Squash)
+            .build()
+            .unwrap();
+
+        assert_eq!(request.method(), Method::POST);
+        assert_eq!(
+            request.url().as_str(),
+            "https://sigit.si/api/v1/repos/seto/demo/pulls/4/merge"
+        );
+        let body = request.body().and_then(|b| b.as_bytes()).unwrap();
+        let body: Value = serde_json::from_slice(body).unwrap();
+        assert_eq!(body, json!({ "merge_method": "squash" }));
+    }
+
+    #[test]
+    fn a_merged_pull_request_parses() {
+        let body = r#"{"number":4,"state":"merged","merged":true,"merge_commit_sha":"abc",
+            "merge_method":"merge","base":"main","url":"https://sigit.si/seto/demo/pull/4"}"#;
+        let merged: MergedPull = serde_json::from_str(body).unwrap();
+        assert_eq!(merged.merge_commit_sha, "abc");
+        assert_eq!(merged.base, "main");
+    }
 
     #[test]
     fn a_stacked_pull_request_sends_no_base_branch() {

@@ -16,8 +16,9 @@ make check   # fmt + lint + test
 - **`crates/cli`**: the `si` binary: command parsing, terminal rendering, git
   remote resolution, and credential storage, built on top of `sigit-si-api`.
 
-Issues, pull requests, and code search have no REST surface on siGit Si yet.
-They're served over the same MCP JSON-RPC endpoint the AI agent uses.
+Issues, code search, and reading or opening pull requests have no REST surface
+for a user's token on siGit Si yet. They're served over the same MCP JSON-RPC
+endpoint the AI agent uses. Merging a pull request is REST.
 `sigit-si-api` speaks that transport internally; it's not visible at the call
 site.
 

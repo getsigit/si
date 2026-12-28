@@ -42,7 +42,7 @@ use {
     },
     schemars::JsonSchema,
     serde::Deserialize,
-    sigit_si_api::{Client, NewFork, NewRepository, PullBase, State},
+    sigit_si_api::{Client, MergeMethod, NewFork, NewRepository, PullBase, State},
 };
 
 /// The tool groups `--toolsets` selects from.
@@ -425,6 +425,37 @@ struct CreatePullArgs {
     head_repo: Option<String>,
 }
 
+#[derive(Debug, Default, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum MergeMethodArg {
+    #[default]
+    Merge,
+    Squash,
+}
+
+impl From<MergeMethodArg> for MergeMethod {
+    fn from(method: MergeMethodArg) -> Self {
+        match method {
+            MergeMethodArg::Merge => MergeMethod::Merge,
+            MergeMethodArg::Squash => MergeMethod::Squash,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct MergePullArgs {
+    /// The pull request number.
+    number: i64,
+    /// `merge` adds a merge commit, `squash` adds one commit to the base
+    /// branch. Defaults to merge.
+    #[serde(default)]
+    method: MergeMethodArg,
+    /// Repository as OWNER/NAME. Defaults to the repository the server is
+    /// running in.
+    #[serde(default)]
+    repo: Option<String>,
+}
+
 #[tool_router(router = pr_router)]
 impl SiMcpServer {
     /// List a repository's pull requests, optionally filtered by state.
@@ -513,6 +544,25 @@ impl SiMcpServer {
             .await
             .map_err(to_error_data)?;
         json_result(&created)
+    }
+
+    /// Merge a pull request into its base branch. This can't be undone.
+    #[tool(annotations(destructive_hint = true))]
+    async fn merge_pull_request(
+        &self,
+        Parameters(MergePullArgs {
+            number,
+            method,
+            repo,
+        }): Parameters<MergePullArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let slug = self.slug(repo)?;
+        let merged = self
+            .client()?
+            .merge_pull(&slug.owner, &slug.name, number, method.into())
+            .await
+            .map_err(to_error_data)?;
+        json_result(&merged)
     }
 }
 
@@ -951,6 +1001,7 @@ mod tests {
         for writer in [
             "create_issue",
             "create_pull_request",
+            "merge_pull_request",
             "add_issue_comment",
             "create_repository",
             "fork_repository",
