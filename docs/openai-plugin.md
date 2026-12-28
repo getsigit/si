@@ -19,6 +19,14 @@ headers, secrets, more than one server, a pointer to another plugin or server, a
 short description over 30 characters, or the wrong number of test cases.
 `version` in `plugin.json` moves with the crates (`release-crates.yml` checks it).
 
+## Releases
+
+`release-github.yml` builds the ZIP for every tag and attaches it to the GitHub release
+as `sigitsi-openai-plugin.zip`. When the listing differs from the previous tag, it also
+opens an issue asking for the upload. `scripts/openai-plugin-changed.sh` decides that; it
+ignores `version` and `publication`. OpenAI has no upload API, so uploading and
+publishing stay manual.
+
 ## Before you upload
 
 1. `GET https://sigit.si/.well-known/openai-apps-challenge` returns the token the
