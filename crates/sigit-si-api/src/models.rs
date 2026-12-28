@@ -355,6 +355,19 @@ pub struct ReviewComment {
     pub body: String,
 }
 
+/// `POST /api/v1/repos/:owner/:repo/pulls/:number/merge`
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct MergedPull {
+    pub number: i64,
+    pub state: String,
+    pub merged: bool,
+    pub merge_commit_sha: String,
+    pub merge_method: String,
+    /// The branch it was merged into.
+    pub base: String,
+    pub url: String,
+}
+
 /// What `create_issue` / `create_pull_request` hand back.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct CreatedRef {

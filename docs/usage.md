@@ -21,6 +21,8 @@ si pr create --title "Fix the thing" --base main
 si pr create --title "Next step" --stack-on 42   # stacked on #42
 si pr create --title "From my fork" acme/app   # in a fork checkout
 si pr checks 42                   # commit statuses on its head
+si pr merge 42                    # asks first, then adds a merge commit
+si pr merge 42 --squash --yes     # one commit, no question (scripts need --yes)
 
 si issue list --state open
 si issue create --title "Bug: ..." --body "Steps to reproduce..."
@@ -49,6 +51,10 @@ si api repos                       # raw escape hatch for any endpoint
 ```
 
 Pass `--json` to any read command for machine-readable output.
+
+`si pr merge` can't be undone. sigit.si applies the same rules as the merge
+button: write access, branch protection, and stacks from the bottom up. The head
+branch is kept.
 
 ## Environments
 

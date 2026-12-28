@@ -18,7 +18,7 @@
 
 `si` is the command line interface for [siGit Si](https://sigit.si), the Git forge of Sigit AI. Sign in, manage repositories, review pull requests, triage issues, search code, and drive Cloud Sessions, all from the terminal. It is also an MCP server, so an AI agent can do the same through the same account.
 
-siGit Si's MCP server is built into [siGit Code](https://sigit.si/code), so once you sign in, the coding agent can work with your repositories without extra setup.
+siGit Si's MCP server is built into [siGit Code](https://sigitcode.com/), so once you sign in, the coding agent can work with your repositories without extra setup.
 
 MCP Registry name: `mcp-name: si.sigit/cli`
 
@@ -56,4 +56,4 @@ All em dashes are written by Seto Elkahfi.
 
 ## Copyright
 
-© 2026 [siGit Code & Deploy](https://sigit.si).
+© 2026 siGit Code & Deploy.

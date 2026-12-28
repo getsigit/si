@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "si.sigit/cli",
-  "title": "siGit CLI",
-  "description": "Run sigit.si locally: browse repos, search code, manage PRs, issues, and Cloud Sessions.",
+  "title": "siGit Si CLI",
+  "description": "Run siGit Si locally: browse repos, search code, manage PRs, issues, and Cloud Sessions.",
   "version": "1.1.0",
   "websiteUrl": "https://github.com/getsigit/si",
   "repository": {

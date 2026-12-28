@@ -7,8 +7,13 @@ use {
     dialoguer::{theme::ColorfulTheme, Confirm, Input, Password, Select},
 };
 
+/// Whether there is someone at a terminal to answer a prompt.
+pub fn is_interactive() -> bool {
+    Term::stdout().features().is_attended()
+}
+
 fn require_tty(what: &str) -> Result<()> {
-    if Term::stdout().features().is_attended() {
+    if is_interactive() {
         Ok(())
     } else {
         Err(anyhow!(
@@ -46,7 +51,7 @@ pub fn new_password(label: &str) -> Result<String> {
 /// `default` here rather than erroring, since a TTY-less "confirm the details
 /// I already showed you" is reasonable to skip.
 pub fn confirm(label: &str, default: bool) -> Result<bool> {
-    if !Term::stdout().features().is_attended() {
+    if !is_interactive() {
         return Ok(default);
     }
     Ok(Confirm::with_theme(&ColorfulTheme::default())
