@@ -17,6 +17,9 @@ default to the repo you're standing in, so the agent can say "list the open
 pull requests" without naming one. `create_pull_request` likewise defaults its
 head to the checked-out branch.
 
+`merge_pull_request` can't be undone, and is marked destructive so a client can
+ask before it runs. It's only in this local server, not the hosted one.
+
 ## Trim the tool list
 
 Trim the tool list when an agent doesn't need all of it:

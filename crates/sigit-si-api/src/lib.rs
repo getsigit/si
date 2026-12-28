@@ -71,7 +71,7 @@ pub use {
     client::Client,
     error::{ApiError, Result},
     issues::State,
-    pulls::PullBase,
+    pulls::{MergeMethod, PullBase},
     repos::{NewFork, NewRepository},
     statuses::NewStatus,
 };

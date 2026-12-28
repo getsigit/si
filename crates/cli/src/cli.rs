@@ -30,7 +30,7 @@ pub enum Command {
     #[command(subcommand)]
     Repo(RepoCommand),
 
-    /// List, open, and comment on pull requests.
+    /// List, open, comment on, and merge pull requests.
     #[command(subcommand)]
     Pr(PrCommand),
 
@@ -235,6 +235,17 @@ pub enum PrCommand {
         #[arg(long)]
         body: Option<String>,
         repo: Option<String>,
+    },
+    /// Merge a pull request into its base branch. This can't be undone.
+    Merge {
+        number: i64,
+        repo: Option<String>,
+        /// Squash into one commit instead of adding a merge commit.
+        #[arg(long)]
+        squash: bool,
+        /// Don't ask for confirmation.
+        #[arg(long, short)]
+        yes: bool,
     },
     /// Show the commit statuses on a pull request's head.
     Checks { number: i64, repo: Option<String> },
@@ -460,4 +471,24 @@ pub struct ApiArgs {
     /// Raw JSON request body.
     #[arg(long)]
     pub body: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pr_merge_takes_a_number_and_its_flags() {
+        let cli =
+            Cli::try_parse_from(["si", "pr", "merge", "4", "acme/demo", "--squash", "-y"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Pr(PrCommand::Merge {
+                number: 4,
+                squash: true,
+                yes: true,
+                repo: Some(ref repo),
+            }) if repo == "acme/demo"
+        ));
+    }
 }

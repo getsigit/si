@@ -3,10 +3,10 @@ use {
         cli::PrCommand,
         context::Ctx,
         git::{self, RepoSlug},
-        ui,
+        ui::{self, prompt},
     },
     anyhow::{anyhow, Result},
-    sigit_si_api::{PullBase, State},
+    sigit_si_api::{MergeMethod, PullBase, State},
 };
 
 pub async fn run(ctx: &Ctx, command: PrCommand) -> Result<()> {
@@ -25,6 +25,12 @@ pub async fn run(ctx: &Ctx, command: PrCommand) -> Result<()> {
             body,
             repo,
         } => create(ctx, title, head, head_repo, base, stack_on, body, repo).await,
+        PrCommand::Merge {
+            number,
+            repo,
+            squash,
+            yes,
+        } => merge(ctx, number, repo, squash, yes).await,
         PrCommand::Checks { number, repo } => checks(ctx, number, repo).await,
         PrCommand::Comment { number, body, repo } => comment(ctx, number, body, repo).await,
     }
@@ -138,6 +144,52 @@ pub(crate) fn checkout_repo(ctx: &Ctx) -> Option<String> {
 /// repository names are case-insensitive on sigit.si.
 pub(crate) fn differs(checkout: &str, target: &RepoSlug) -> bool {
     !checkout.eq_ignore_ascii_case(&target.to_string())
+}
+
+async fn merge(
+    ctx: &Ctx,
+    number: i64,
+    repo: Option<String>,
+    squash: bool,
+    yes: bool,
+) -> Result<()> {
+    let slug = ctx.resolve_repo(repo)?;
+    let method = if squash {
+        MergeMethod::Squash
+    } else {
+        MergeMethod::Merge
+    };
+
+    if !yes {
+        // Answering "no" for a script would exit 0 and read as a merge, and a
+        // prompt has no place in --json output.
+        if ctx.json || !prompt::is_interactive() {
+            return Err(anyhow!(
+                "Merging can't be undone. Pass --yes to merge without a confirmation."
+            ));
+        }
+        let pr = ctx.client.pull(&slug.to_string(), number).await?;
+        let question = format!(
+            "Merge #{number} \"{}\" ({} into {}) on {slug}?",
+            pr.title, pr.head, pr.base
+        );
+        if !prompt::confirm(&question, false)? {
+            ui::note("Cancelled.");
+            return Ok(());
+        }
+    }
+
+    let merged = ctx
+        .client
+        .merge_pull(&slug.owner, &slug.name, number, method)
+        .await?;
+    ui::emit(ctx.json, &merged, |merged| {
+        ui::success(format!(
+            "Merged pull request #{} into {}.",
+            merged.number, merged.base
+        ));
+        println!("  {}", merged.url);
+    })
 }
 
 async fn checks(ctx: &Ctx, number: i64, repo: Option<String>) -> Result<()> {
