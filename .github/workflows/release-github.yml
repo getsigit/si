@@ -3,6 +3,9 @@ name: CLI Release GitHub
 # Attaches the prebuilt `si` binaries, each with a .sha256 sidecar, to the GitHub release for the
 # tag, so Homebrew, Scoop or winget can be added later without rebuilding. Re-running overwrites
 # the assets on the same release, so a re-pushed or re-dispatched tag is harmless.
+#
+# The release also carries the OpenAI plugin ZIP. OpenAI has no upload API, so when the listing
+# changed since the previous tag, an issue asks for the upload.
 
 on:
   push:
@@ -153,7 +156,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
     steps:
+      # Before the download: checkout empties the workspace. Full history for the previous tag.
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
       - name: Download binary artifacts
         uses: actions/download-artifact@v4
         with:
@@ -161,9 +172,55 @@ jobs:
           path: release
           merge-multiple: true
 
+      - name: Build the OpenAI plugin ZIP
+        run: |
+          # A re-dispatched older tag may not have the package yet.
+          if [ ! -x scripts/build-openai-plugin.sh ]; then
+            echo "No OpenAI plugin at this tag"
+            exit 0
+          fi
+          zip=release/sigitsi-openai-plugin.zip
+          scripts/build-openai-plugin.sh "$zip"
+          sha256sum "$zip" | awk '{print $1}' > "$zip.sha256"
+
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           files: release/*
           generate_release_notes: true
+
+      - name: Ask for an OpenAI upload when the listing changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if [ ! -x scripts/openai-plugin-changed.sh ]; then
+            echo "No comparison script at this tag"
+            exit 0
+          fi
+          previous=$(git tag -l 'v*.*.*' --sort=v:refname | grep -B1 -xF "$TAG" | head -n 1)
+          if [ "$previous" = "$TAG" ]; then
+            echo "No tag before $TAG, nothing to compare"
+            exit 0
+          fi
+          changed=$(scripts/openai-plugin-changed.sh "$previous" "$TAG")
+          if [ "$changed" != "true" ]; then
+            echo "The OpenAI listing is the same as in $previous"
+            exit 0
+          fi
+          title="Upload the OpenAI plugin ZIP for $TAG"
+          existing=$(gh issue list --state all --limit 100 --search "in:title \"$title\"" \
+            --json title --jq "[.[] | select(.title == \"$title\")] | length")
+          if [ "$existing" != "0" ]; then
+            echo "The issue for $TAG already exists"
+            exit 0
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          gh issue create --title "$title" --body "The OpenAI listing changed between $previous and $TAG: $url/compare/$previous...$TAG
+
+          1. Download $url/releases/download/$TAG/sigitsi-openai-plugin.zip
+          2. Upload it in the OpenAI plugin portal and submit it for review.
+          3. After approval, press Publish plugin.
+
+          The checks to run before uploading are in docs/openai-plugin.md."
